@@ -91,6 +91,17 @@ export function sourceUrl(eventId: number, eventClassId = 0) {
   return `https://www.nhpa-eshoe.com/Home/FeaturedEvents/GamesInProgress?EventId=${eventId}&EventClassId=${eventClassId}`;
 }
 
+/** "Class A · Game 1 · Court 2" — the identity of a single match. */
+export function matchLabel(match: Match) {
+  return [
+    match.classLabel ? `Class ${match.classLabel}` : null,
+    `Game ${match.game}`,
+    `Court ${match.court}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
  * Group flat pitcher rows into matches, preserving the order eShoe returns
  * them in so cards never shuffle between refreshes.

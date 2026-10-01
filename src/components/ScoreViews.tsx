@@ -1,0 +1,359 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { REFRESH_SECONDS, leaderScore, matchLabel, sourceUrl } from "@/lib/eshoe";
+import type { LeaderboardSection, Match } from "@/lib/eshoe";
+import { cn } from "@/lib/utils";
+
+/** Scales a panel from the in-page pop-out to a full window on a second screen. */
+export type ViewSize = "panel" | "display";
+
+export function PulsingDot() {
+  return (
+    <span className="relative flex size-1.5">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-foreground opacity-70" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-foreground" />
+    </span>
+  );
+}
+
+/** Head-to-head score for a single match. */
+export function MatchScoreboard({
+  match,
+  size = "panel",
+}: {
+  match: Match;
+  size?: ViewSize;
+}) {
+  const leader = leaderScore(match);
+
+  return (
+    <div className="divide-y divide-border/60 border-y border-border/60">
+      {match.players.map((player, index) => {
+        const isLeading = leader !== null && player.score === leader;
+        return (
+          <div
+            key={`${player.player}-${index}`}
+            className={cn(
+              "flex items-center justify-between gap-6",
+              size === "display" ? "py-7 sm:py-9" : "py-5",
+            )}
+          >
+            <div className="min-w-0">
+              <p
+                className={cn(
+                  "truncate",
+                  size === "display"
+                    ? "text-2xl sm:text-4xl"
+                    : "text-lg sm:text-xl",
+                  isLeading ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {player.player}
+              </p>
+              {(player.shoes > 0 || player.rgrs > 0) && (
+                <p
+                  className={cn(
+                    "uppercase text-muted-foreground/80 tabular-nums",
+                    size === "display"
+                      ? "mt-3 text-sm tracking-[0.16em]"
+                      : "mt-1.5 text-[11px] tracking-[0.14em]",
+                  )}
+                >
+                  Shoes {player.shoes} · Rgrs {player.rgrs}
+                </p>
+              )}
+            </div>
+            <p
+              className={cn(
+                "leading-none font-light tabular-nums",
+                size === "display" ? "text-7xl sm:text-8xl" : "text-5xl sm:text-6xl",
+                isLeading ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {player.score}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One table per class, in the order eShoe prints them. */
+export function LeaderboardTables({
+  sections,
+  size = "panel",
+}: {
+  sections: LeaderboardSection[];
+  size?: ViewSize;
+}) {
+  const display = size === "display";
+
+  return (
+    <div className={display ? "space-y-12" : "space-y-9"}>
+      {sections.map((section, sectionIndex) => (
+        <section key={`${section.code}-${section.name}-${sectionIndex}`}>
+          <p
+            className={cn(
+              "uppercase tracking-[0.18em] text-muted-foreground",
+              display ? "text-xs" : "text-[11px]",
+            )}
+          >
+            {section.name || `Class ${section.code}`}
+          </p>
+
+          {section.rows.length === 0 ? (
+            <p
+              className={cn(
+                "text-muted-foreground",
+                display ? "mt-4 text-base" : "mt-3 text-sm",
+              )}
+            >
+              No results yet.
+            </p>
+          ) : (
+            <div className={display ? "mt-4 overflow-x-auto" : "mt-3 overflow-x-auto"}>
+              <table
+                className={cn(
+                  "w-full whitespace-nowrap",
+                  display ? "text-base" : "text-sm",
+                )}
+              >
+                <thead>
+                  <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                    <th className="py-2 pr-3 text-left font-normal">#</th>
+                    <th className="py-2 pr-3 text-left font-normal">Player</th>
+                    <th className="py-2 pr-3 text-left font-normal">St</th>
+                    <th className="py-2 pr-3 text-right font-normal">Won</th>
+                    <th className="py-2 pr-3 text-right font-normal">Lost</th>
+                    <th className="py-2 text-right font-normal">Rgr%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {section.rows.map((row, rowIndex) => (
+                    <tr key={`${row.player}-${rowIndex}`}>
+                      <td
+                        className={cn(
+                          "pr-3 text-muted-foreground tabular-nums",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.rank}.
+                      </td>
+                      <td
+                        className={cn(
+                          "pr-3 text-foreground",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.player}
+                      </td>
+                      <td
+                        className={cn(
+                          "pr-3 text-muted-foreground",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.state || "—"}
+                      </td>
+                      <td
+                        className={cn(
+                          "pr-3 text-right text-muted-foreground tabular-nums",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.won.toFixed(1)}
+                      </td>
+                      <td
+                        className={cn(
+                          "pr-3 text-right text-muted-foreground tabular-nums",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.lost.toFixed(1)}
+                      </td>
+                      <td
+                        className={cn(
+                          "text-right text-foreground tabular-nums",
+                          display ? "py-3.5" : "py-2.5",
+                        )}
+                      >
+                        {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Chrome shared by the two full-window views: no controls, just the numbers. */
+function DisplayShell({
+  eventId,
+  eyebrow,
+  footer,
+  children,
+}: {
+  eventId: number;
+  eyebrow: string;
+  footer: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <header className="border-b border-border/70">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-5 sm:px-10">
+          <Link
+            to="/"
+            className="text-[13px] font-medium uppercase tracking-[0.34em] text-foreground"
+          >
+            Ringer
+          </Link>
+          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            {eyebrow}
+          </span>
+          <span className="ml-auto flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground tabular-nums">
+            <PulsingDot />
+            Refreshes every {REFRESH_SECONDS}s
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-9 sm:px-10 sm:py-12">
+        {children}
+      </main>
+
+      <footer className="border-t border-border/70">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:px-10">
+          <span>{footer}</span>
+          <a
+            href={sourceUrl(eventId)}
+            target="_blank"
+            rel="noreferrer"
+            className="transition-colors hover:text-foreground"
+          >
+            Source
+          </a>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+/** `/scoreboard?event=…&view=leaderboard` — standings for a whole event. */
+export function LeaderboardDisplay({
+  eventId,
+  eventName,
+  sections,
+  error,
+}: {
+  eventId: number;
+  eventName: string | null;
+  sections: LeaderboardSection[] | null;
+  error: string | null;
+}) {
+  return (
+    <DisplayShell
+      eventId={eventId}
+      eyebrow={eventName ?? `Event ${eventId}`}
+      footer="Leaderboard"
+    >
+      <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+        Event {eventId}
+      </p>
+      <h1 className="mt-4 text-4xl font-light tracking-tight sm:text-5xl">
+        Leaderboard
+      </h1>
+
+      <div className="mt-10">
+        {sections === null ? (
+          <p className="py-16 text-center text-base text-muted-foreground">
+            Loading standings…
+          </p>
+        ) : sections.length === 0 ? (
+          <p className="py-16 text-center text-base text-muted-foreground">
+            No standings have been published for this event yet.
+          </p>
+        ) : (
+          <LeaderboardTables sections={sections} size="display" />
+        )}
+      </div>
+
+      {error && (
+        <p className="mt-8 border border-border/70 px-4 py-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+          {error}
+        </p>
+      )}
+    </DisplayShell>
+  );
+}
+
+/** `/scoreboard?event=…&view=game&classLabel=A&game=5&court=1` — one match. */
+export function GameDisplay({
+  eventId,
+  eventName,
+  match,
+  classLabel,
+  game,
+  court,
+  ready,
+}: {
+  eventId: number;
+  eventName: string | null;
+  match: Match | null;
+  classLabel: string;
+  game: number;
+  court: number;
+  ready: boolean;
+}) {
+  const wanted = describeGame(classLabel, game, court);
+
+  return (
+    <DisplayShell
+      eventId={eventId}
+      eyebrow={eventName ?? `Event ${eventId}`}
+      footer={match ? matchLabel(match) : wanted}
+    >
+      {!ready ? (
+        <p className="py-20 text-center text-base text-muted-foreground">
+          Loading game…
+        </p>
+      ) : match === null ? (
+        <div className="mx-auto max-w-2xl py-20 text-center">
+          <p className="text-base text-foreground">That game is not on the board.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{wanted}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            It may have finished and dropped off the feed you were viewing.
+          </p>
+        </div>
+      ) : (
+        <div className="mx-auto max-w-4xl">
+          <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+            {matchLabel(match)}
+          </p>
+          <h1 className="mt-4 text-3xl font-light tracking-tight sm:text-4xl">
+            {match.players.map((player) => player.player).join(" vs ")}
+          </h1>
+          <div className="mt-9">
+            <MatchScoreboard match={match} size="display" />
+          </div>
+        </div>
+      )}
+    </DisplayShell>
+  );
+}
+
+function describeGame(classLabel: string, game: number, court: number) {
+  return [
+    classLabel ? `Class ${classLabel}` : null,
+    `Game ${game}`,
+    `Court ${court}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

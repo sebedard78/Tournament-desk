@@ -4,6 +4,13 @@ import { Link, useSearchParams } from "react-router";
 import { ArrowUpRight, Maximize2 } from "lucide-react";
 import { EventBrowser } from "@/components/EventBrowser";
 import {
+  GameDisplay,
+  LeaderboardDisplay,
+  LeaderboardTables,
+  MatchScoreboard,
+  PulsingDot,
+} from "@/components/ScoreViews";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -17,6 +24,7 @@ import {
   gameNumbers,
   groupMatches,
   leaderScore,
+  matchLabel,
   sourceUrl,
 } from "@/lib/eshoe";
 import type { EventInfo, GameRow, LeaderboardSection, Match } from "@/lib/eshoe";
@@ -41,17 +49,6 @@ type LeaderboardState = {
   sections: LeaderboardSection[];
   error: string | null;
 };
-
-/** "Class A · Game 1 · Court 2" — the identity of a single match. */
-function matchLabel(match: Match) {
-  return [
-    match.classLabel ? `Class ${match.classLabel}` : null,
-    `Game ${match.game}`,
-    `Court ${match.court}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
   const leader = leaderScore(match);
@@ -101,15 +98,6 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
   );
 }
 
-function PulsingDot() {
-  return (
-    <span className="relative flex size-1.5">
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-foreground opacity-70" />
-      <span className="relative inline-flex size-1.5 rounded-full bg-foreground" />
-    </span>
-  );
-}
-
 export default function Scoreboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fetchGames = useAction(api.eshoe.games);
@@ -118,6 +106,10 @@ export default function Scoreboard() {
 
   const eventId = Number(searchParams.get("event")) || DEFAULT_EVENT_ID;
   const eventClassId = Number(searchParams.get("class")) || 0;
+  const view = searchParams.get("view");
+  const requestedClassLabel = searchParams.get("classLabel") ?? "";
+  const requestedGame = Number(searchParams.get("game")) || 0;
+  const requestedCourt = Number(searchParams.get("court")) || 0;
 
   const [feed, setFeed] = useState<Feed | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
@@ -131,6 +123,10 @@ export default function Scoreboard() {
     eventId,
     query: "",
   });
+  const [detachBlocked, setDetachBlocked] = useState<string | null>(null);
+
+  // Standings are wanted by the in-page dialog and by a display window.
+  const wantsLeaderboard = leaderboardOpen || view === "leaderboard";
 
   // Class names and the event title barely move, so they poll slowly.
   useEffect(() => {
@@ -153,8 +149,11 @@ export default function Scoreboard() {
   }, [eventId, fetchEventInfo]);
 
   // Scores: refresh on a short cycle, never stacking requests, and never
-  // polling a tab nobody is looking at.
+  // polling a tab nobody is looking at. A standings-only window skips this
+  // entirely so a second screen costs one request, not two.
   useEffect(() => {
+    if (view === "leaderboard") return;
+
     let cancelled = false;
     let inFlight = false;
     let seconds = REFRESH_SECONDS;
@@ -166,7 +165,37 @@ export default function Scoreboard() {
       try {
         const result = await fetchGames({ eventId, eventClassId });
         if (cancelled) return;
-        setFeed({ eventId, eventClassId, rows: result.rows, error: null });
+
+        const requestedIn = (rows: GameRow[]) =>
+          rows.some(
+            (row) =>
+              row.classLabel === requestedClassLabel &&
+              row.game === requestedGame &&
+              row.court === requestedCourt,
+          );
+
+        setFeed((previous) => {
+          const fresh: Feed = {
+            eventId,
+            eventClassId,
+            rows: result.rows,
+            error: null,
+          };
+          if (
+            view !== "game" ||
+            !previous ||
+            previous.eventId !== eventId ||
+            previous.eventClassId !== eventClassId
+          ) {
+            return fresh;
+          }
+          // A window dedicated to one match must not go blank the moment that
+          // match finishes and drops off eShoe's in-progress feed.
+          if (requestedIn(previous.rows) && !requestedIn(result.rows)) {
+            return { ...previous, error: null };
+          }
+          return fresh;
+        });
       } catch {
         if (cancelled) return;
         setFeed((previous) =>
@@ -208,11 +237,19 @@ export default function Scoreboard() {
       window.clearInterval(ticker);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [eventId, eventClassId, fetchGames]);
+  }, [
+    eventId,
+    eventClassId,
+    fetchGames,
+    view,
+    requestedClassLabel,
+    requestedGame,
+    requestedCourt,
+  ]);
 
   // Standings are only worth fetching while someone is actually reading them.
   useEffect(() => {
-    if (!leaderboardOpen) return;
+    if (!wantsLeaderboard) return;
 
     let cancelled = false;
     let inFlight = false;
@@ -254,7 +291,7 @@ export default function Scoreboard() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [leaderboardOpen, eventId, fetchLeaderboard]);
+  }, [wantsLeaderboard, eventId, fetchLeaderboard]);
 
   // Everything below is derived, so switching event or class simply falls out
   // of the data instead of needing a reset pass.
@@ -339,6 +376,75 @@ export default function Scoreboard() {
     goToEvent(id);
   };
 
+  /** Peel a view out into a real window so it can sit on another display. */
+  const openInWindow = (params: URLSearchParams) => {
+    const url = `${window.location.origin}/scoreboard?${params.toString()}`;
+    let opened: Window | null = null;
+    try {
+      opened = window.open(url, "_blank", "popup=yes,width=1240,height=860");
+    } catch {
+      opened = null;
+    }
+    setDetachBlocked(opened ? null : url);
+    if (opened) {
+      setLeaderboardOpen(false);
+      setPoppedKey(null);
+    }
+  };
+
+  const detachGame = (match: Match) => {
+    const params = new URLSearchParams();
+    params.set("event", String(eventId));
+    if (eventClassId !== 0) params.set("class", String(eventClassId));
+    params.set("view", "game");
+    params.set("classLabel", match.classLabel);
+    params.set("game", String(match.game));
+    params.set("court", String(match.court));
+    openInWindow(params);
+  };
+
+  const detachLeaderboard = () => {
+    const params = new URLSearchParams();
+    params.set("event", String(eventId));
+    if (eventClassId !== 0) params.set("class", String(eventClassId));
+    params.set("view", "leaderboard");
+    openInWindow(params);
+  };
+
+  // Standalone windows: one game or the whole leaderboard, no chrome.
+  if (view === "leaderboard") {
+    return (
+      <LeaderboardDisplay
+        eventId={eventId}
+        eventName={eventInfo?.name ?? null}
+        sections={currentLeaderboard ? currentLeaderboard.sections : null}
+        error={currentLeaderboard?.error ?? null}
+      />
+    );
+  }
+
+  if (view === "game") {
+    const match =
+      matches.find(
+        (candidate) =>
+          candidate.classLabel === requestedClassLabel &&
+          candidate.game === requestedGame &&
+          candidate.court === requestedCourt,
+      ) ?? null;
+
+    return (
+      <GameDisplay
+        eventId={eventId}
+        eventName={eventInfo?.name ?? null}
+        match={match}
+        classLabel={requestedClassLabel}
+        game={requestedGame}
+        court={requestedCourt}
+        ready={hasLoaded}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur">
@@ -407,7 +513,10 @@ export default function Scoreboard() {
 
               <button
                 type="button"
-                onClick={() => setLeaderboardOpen(true)}
+                onClick={() => {
+                  setDetachBlocked(null);
+                  setLeaderboardOpen(true);
+                }}
                 className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
               >
                 Leaderboard
@@ -571,7 +680,10 @@ export default function Scoreboard() {
                 <MatchCard
                   key={match.key}
                   match={match}
-                  onPop={() => setPoppedKey(match.key)}
+                  onPop={() => {
+                    setDetachBlocked(null);
+                    setPoppedKey(match.key);
+                  }}
                 />
               ))}
             </div>
@@ -615,41 +727,8 @@ export default function Scoreboard() {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="mt-7 divide-y divide-border/60 border-y border-border/60">
-                {popped.players.map((player, index) => {
-                  const leader = leaderScore(popped);
-                  const isLeading = leader !== null && player.score === leader;
-                  return (
-                    <div
-                      key={`${player.player}-${index}`}
-                      className="flex items-center justify-between gap-6 py-5"
-                    >
-                      <div className="min-w-0">
-                        <p
-                          className={cn(
-                            "truncate text-lg sm:text-xl",
-                            isLeading ? "text-foreground" : "text-muted-foreground",
-                          )}
-                        >
-                          {player.player}
-                        </p>
-                        {(player.shoes > 0 || player.rgrs > 0) && (
-                          <p className="mt-1.5 text-[11px] uppercase tracking-[0.14em] text-muted-foreground/80 tabular-nums">
-                            Shoes {player.shoes} · Rgrs {player.rgrs}
-                          </p>
-                        )}
-                      </div>
-                      <p
-                        className={cn(
-                          "text-5xl leading-none font-light tabular-nums sm:text-6xl",
-                          isLeading ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      >
-                        {player.score}
-                      </p>
-                    </div>
-                  );
-                })}
+              <div className="mt-7">
+                <MatchScoreboard match={popped} />
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
@@ -657,15 +736,25 @@ export default function Scoreboard() {
                   <PulsingDot />
                   Live · refreshes every {REFRESH_SECONDS}s
                 </span>
-                <a
-                  href={sourceUrl(eventId, eventClassId)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="transition-colors hover:text-foreground"
-                >
-                  Source
-                </a>
+                <span className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => detachGame(popped)}
+                    className="transition-colors hover:text-foreground"
+                  >
+                    Open in window
+                  </button>
+                  <a
+                    href={sourceUrl(eventId, eventClassId)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="transition-colors hover:text-foreground"
+                  >
+                    Source
+                  </a>
+                </span>
               </div>
+              {detachBlocked && <DetachFallback url={detachBlocked} />}
             </div>
           )}
         </DialogContent>
@@ -696,73 +785,7 @@ export default function Scoreboard() {
                   No standings have been published for this event yet.
                 </p>
               ) : (
-                <div className="space-y-9">
-                  {currentLeaderboard.sections.map((section, sectionIndex) => (
-                    <section
-                      key={`${section.code}-${section.name}-${sectionIndex}`}
-                    >
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                        {section.name || `Class ${section.code}`}
-                      </p>
-                      {section.rows.length === 0 ? (
-                        <p className="mt-3 text-sm text-muted-foreground">
-                          No results yet.
-                        </p>
-                      ) : (
-                        <div className="mt-3 overflow-x-auto">
-                          <table className="w-full text-sm whitespace-nowrap">
-                            <thead>
-                              <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-                                <th className="py-2 pr-3 text-left font-normal">
-                                  #
-                                </th>
-                                <th className="py-2 pr-3 text-left font-normal">
-                                  Player
-                                </th>
-                                <th className="py-2 pr-3 text-left font-normal">
-                                  St
-                                </th>
-                                <th className="py-2 pr-3 text-right font-normal">
-                                  Won
-                                </th>
-                                <th className="py-2 pr-3 text-right font-normal">
-                                  Lost
-                                </th>
-                                <th className="py-2 text-right font-normal">
-                                  Rgr%
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border/60">
-                              {section.rows.map((row, rowIndex) => (
-                                <tr key={`${row.player}-${rowIndex}`}>
-                                  <td className="py-2.5 pr-3 text-muted-foreground tabular-nums">
-                                    {row.rank}.
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-foreground">
-                                    {row.player}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-muted-foreground">
-                                    {row.state || "—"}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-right text-muted-foreground tabular-nums">
-                                    {row.won.toFixed(1)}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-right text-muted-foreground tabular-nums">
-                                    {row.lost.toFixed(1)}
-                                  </td>
-                                  <td className="py-2.5 text-right text-foreground tabular-nums">
-                                    {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </section>
-                  ))}
-                </div>
+                <LeaderboardTables sections={currentLeaderboard.sections} />
               )}
             </div>
 
@@ -777,15 +800,25 @@ export default function Scoreboard() {
                 <PulsingDot />
                 Live · refreshes every {REFRESH_SECONDS}s
               </span>
-              <a
-                href={`https://www.nhpa-eshoe.com/api/EventLeaderBoard/${eventId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="transition-colors hover:text-foreground"
-              >
-                Source
-              </a>
+              <span className="flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={detachLeaderboard}
+                  className="transition-colors hover:text-foreground"
+                >
+                  Open in window
+                </button>
+                <a
+                  href={`https://www.nhpa-eshoe.com/api/EventLeaderBoard/${eventId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="transition-colors hover:text-foreground"
+                >
+                  Source
+                </a>
+              </span>
             </div>
+            {detachBlocked && <DetachFallback url={detachBlocked} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -810,6 +843,27 @@ export default function Scoreboard() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** Shown when a popup blocker or the preview's sandbox eats the new window. */
+function DetachFallback({ url }: { url: string }) {
+  return (
+    <div className="mt-4 border border-border/70 px-4 py-3">
+      <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+        The new window was blocked
+      </p>
+      <input
+        readOnly
+        value={url}
+        aria-label="Link to this view"
+        onFocus={(event) => event.currentTarget.select()}
+        className="mt-2 w-full bg-transparent text-xs text-foreground outline-none"
+      />
+      <p className="mt-1.5 text-[11px] text-muted-foreground/80">
+        Copy it into a window on the display you want.
+      </p>
     </div>
   );
 }
