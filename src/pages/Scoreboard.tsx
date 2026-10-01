@@ -3,6 +3,7 @@ import { useAction } from "convex/react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowUpRight, Maximize2 } from "lucide-react";
 import { EventBrowser } from "@/components/EventBrowser";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   GameDisplay,
   LeaderboardDisplay,
@@ -85,7 +86,7 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
               <span
                 className={cn(
                   "text-2xl leading-none tabular-nums",
-                  isLeading ? "text-foreground" : "text-muted-foreground",
+                  isLeading ? "text-warm" : "text-muted-foreground",
                 )}
               >
                 {player.score}
@@ -459,13 +460,14 @@ export default function Scoreboard() {
             Live horseshoe scoreboard
           </span>
 
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex items-center gap-3">
             <span className="flex items-center gap-2">
               <PulsingDot />
-              <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground tabular-nums">
+              <span className="text-[11px] uppercase tracking-[0.18em] text-live tabular-nums">
                 Live · {countdown}s
               </span>
             </span>
+            <ThemeToggle />
           </div>
         </div>
       </header>
@@ -571,7 +573,7 @@ export default function Scoreboard() {
                 className={cn(
                   "shrink-0 rounded-md px-3 py-1.5 text-[12px] whitespace-nowrap transition-colors",
                   option.id === eventClassId
-                    ? "bg-background text-foreground ring-1 ring-border"
+                    ? "bg-warm text-background"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -598,7 +600,7 @@ export default function Scoreboard() {
               className={cn(
                 "h-7 rounded-full border px-3 text-[12px] transition-colors",
                 activeGameFilter === null
-                  ? "border-foreground bg-foreground text-background"
+                  ? "border-warm bg-warm text-background"
                   : "border-border/70 text-muted-foreground hover:border-foreground/50 hover:text-foreground",
               )}
             >
@@ -612,7 +614,7 @@ export default function Scoreboard() {
                 className={cn(
                   "h-7 rounded-full border px-3 text-[12px] tabular-nums transition-colors",
                   activeGameFilter === number
-                    ? "border-foreground bg-foreground text-background"
+                    ? "border-warm bg-warm text-background"
                     : "border-border/70 text-muted-foreground hover:border-foreground/50 hover:text-foreground",
                 )}
               >
@@ -716,7 +718,7 @@ export default function Scoreboard() {
           {popped && (
             <div className="p-6 sm:p-9">
               <DialogHeader className="sm:text-left">
-                <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                <p className="text-[11px] uppercase tracking-[0.18em] text-warm">
                   {matchLabel(popped)}
                 </p>
                 <DialogTitle className="mt-2 text-2xl font-light tracking-tight sm:text-3xl">
@@ -732,7 +734,7 @@ export default function Scoreboard() {
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                <span className="flex items-center gap-2 tabular-nums">
+                <span className="flex items-center gap-2 text-live tabular-nums">
                   <PulsingDot />
                   Live · refreshes every {REFRESH_SECONDS}s
                 </span>
@@ -796,7 +798,7 @@ export default function Scoreboard() {
             )}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-              <span className="flex items-center gap-2 tabular-nums">
+              <span className="flex items-center gap-2 text-live tabular-nums">
                 <PulsingDot />
                 Live · refreshes every {REFRESH_SECONDS}s
               </span>

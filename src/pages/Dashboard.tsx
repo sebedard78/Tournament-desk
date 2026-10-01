@@ -47,7 +47,7 @@ export default function Dashboard() {
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-5 pt-16 sm:px-8 sm:pt-24">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <p className="text-[11px] uppercase tracking-[0.18em] text-warm">
           Account
         </p>
         <h1 className="mt-4 text-3xl font-light tracking-tight text-foreground sm:text-5xl">
@@ -61,7 +61,7 @@ export default function Dashboard() {
         <div className="mt-10 flex flex-wrap gap-4">
           <Link
             to="/scoreboard"
-            className="group flex items-center gap-2 bg-foreground px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+            className="group flex items-center gap-2 bg-warm px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
           >
             Open the scoreboard
             <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />

@@ -24,7 +24,7 @@ export default function NotFound() {
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 py-20 sm:px-8">
-        <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+        <p className="text-[11px] uppercase tracking-[0.24em] text-warm">
           Error 404
         </p>
         <h1 className="mt-5 max-w-2xl text-4xl leading-[1.05] font-light tracking-tight text-foreground sm:text-6xl">
@@ -38,7 +38,7 @@ export default function NotFound() {
         <div className="mt-10 flex flex-wrap gap-4">
           <Link
             to="/scoreboard"
-            className="bg-foreground px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+            className="bg-warm px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
           >
             Open the scoreboard
           </Link>

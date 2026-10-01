@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { DEFAULT_EVENT_ID } from "@/lib/eshoe";
 
 const rise = {
@@ -54,10 +55,11 @@ export default function Landing() {
           <span className="hidden text-[11px] uppercase tracking-[0.18em] text-muted-foreground md:inline">
             Live horseshoe scoreboard
           </span>
-          <div className="ml-auto flex items-center gap-5">
+          <div className="ml-auto flex items-center gap-3">
+            <ThemeToggle />
             <Link
               to="/scoreboard"
-              className="bg-foreground px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80"
+              className="bg-warm px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80"
             >
               Open scoreboard
             </Link>
@@ -71,7 +73,7 @@ export default function Landing() {
           <motion.p
             {...rise}
             transition={{ duration: 0.5 }}
-            className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground"
+            className="text-[11px] uppercase tracking-[0.24em] text-warm"
           >
             NHPA eShoe · Scores as they happen
           </motion.p>
@@ -101,7 +103,7 @@ export default function Landing() {
           >
             <Link
               to="/scoreboard"
-              className="group flex items-center gap-2 bg-foreground px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+              className="group flex items-center gap-2 bg-warm px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
             >
               Open the scoreboard
               <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
@@ -142,7 +144,7 @@ export default function Landing() {
           <div className="grid divide-y divide-border/70 border-y border-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {STEPS.map((step) => (
               <div key={step.number} className="px-0 py-8 sm:px-8 sm:first:pl-0 sm:last:pr-0">
-                <p className="text-[11px] tracking-[0.18em] text-muted-foreground tabular-nums">
+                <p className="text-[11px] tracking-[0.18em] text-warm tabular-nums">
                   {step.number}
                 </p>
                 <h2 className="mt-4 text-base font-normal text-foreground">

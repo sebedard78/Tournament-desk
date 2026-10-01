@@ -55,8 +55,10 @@
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* Warm-tinted surface so hovers and the class rail pick up the accent. */
+  --muted: oklch(0.955 0.014 80);
+  /* Darkened from the default so secondary text survives daylight glare. */
+  --muted-foreground: oklch(0.48 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -76,6 +78,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Day: a burnt terracotta. Dark enough to hold ~4.9:1 against white, which
+     is what a screen fighting sunlight needs. */
+  --warm: oklch(0.47 0.16 48);
+  --live: oklch(0.47 0.13 152);
 }
 
 .dark {
@@ -89,7 +96,7 @@
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: oklch(0.27 0.015 68);
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
@@ -110,6 +117,11 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Night: the same accent pushed luminous so it glows on a dark panel and
+     stays legible when the room lights are off. */
+  --warm: oklch(0.82 0.14 68);
+  --live: oklch(0.77 0.15 155);
 }
 
 @layer base {
@@ -130,4 +142,22 @@
   [role="button"]:not([disabled]) {
     cursor: pointer;
   }
+}
+
+/* Semantic accents. Deliberately plain rules rather than theme tokens: they
+   always resolve, in either mode, without depending on Tailwind's registry. */
+.text-warm {
+  color: var(--warm);
+}
+.bg-warm {
+  background-color: var(--warm);
+}
+.border-warm {
+  border-color: var(--warm);
+}
+.text-live {
+  color: var(--live);
+}
+.bg-live {
+  background-color: var(--live);
 }

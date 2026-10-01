@@ -17,6 +17,24 @@
     rel="stylesheet"
   />
   <title>Ringer · Live Horseshoe Scoreboard</title>
+  <script>
+    // Resolve day/night before first paint so a night-time visitor never sees
+    // the page flash white. Mirrors src/hooks/use-theme.ts.
+    (function () {
+      try {
+        var saved = localStorage.getItem("ringer-theme");
+        var hour = new Date().getHours();
+        var mode =
+          saved === "day" || saved === "night"
+            ? saved
+            : hour >= 6 && hour < 19
+              ? "day"
+              : "night";
+        if (mode === "night") document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = mode;
+      } catch (error) {}
+    })();
+  </script>
 </head>
 
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { REFRESH_SECONDS, leaderScore, matchLabel, sourceUrl } from "@/lib/eshoe";
 import type { LeaderboardSection, Match } from "@/lib/eshoe";
 import { cn } from "@/lib/utils";
@@ -10,8 +11,8 @@ export type ViewSize = "panel" | "display";
 export function PulsingDot() {
   return (
     <span className="relative flex size-1.5">
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-foreground opacity-70" />
-      <span className="relative inline-flex size-1.5 rounded-full bg-foreground" />
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-live opacity-70" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-live" />
     </span>
   );
 }
@@ -67,7 +68,7 @@ export function MatchScoreboard({
               className={cn(
                 "leading-none font-light tabular-nums",
                 size === "display" ? "text-7xl sm:text-8xl" : "text-5xl sm:text-6xl",
-                isLeading ? "text-foreground" : "text-muted-foreground",
+                isLeading ? "text-warm" : "text-muted-foreground",
               )}
             >
               {player.score}
@@ -95,7 +96,7 @@ export function LeaderboardTables({
         <section key={`${section.code}-${section.name}-${sectionIndex}`}>
           <p
             className={cn(
-              "uppercase tracking-[0.18em] text-muted-foreground",
+              "uppercase tracking-[0.18em] text-warm",
               display ? "text-xs" : "text-[11px]",
             )}
           >
@@ -217,9 +218,12 @@ function DisplayShell({
           <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             {eyebrow}
           </span>
-          <span className="ml-auto flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground tabular-nums">
-            <PulsingDot />
-            Refreshes every {REFRESH_SECONDS}s
+          <span className="ml-auto flex items-center gap-3">
+            <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-live tabular-nums">
+              <PulsingDot />
+              Refreshes every {REFRESH_SECONDS}s
+            </span>
+            <ThemeToggle />
           </span>
         </div>
       </header>
@@ -263,7 +267,7 @@ export function LeaderboardDisplay({
       eyebrow={eventName ?? `Event ${eventId}`}
       footer="Leaderboard"
     >
-      <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+      <p className="text-[11px] uppercase tracking-[0.24em] text-warm">
         Event {eventId}
       </p>
       <h1 className="mt-4 text-4xl font-light tracking-tight sm:text-5xl">
@@ -333,7 +337,7 @@ export function GameDisplay({
         </div>
       ) : (
         <div className="mx-auto max-w-4xl">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="text-[11px] uppercase tracking-[0.24em] text-warm">
             {matchLabel(match)}
           </p>
           <h1 className="mt-4 text-3xl font-light tracking-tight sm:text-4xl">
