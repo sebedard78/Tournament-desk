@@ -56,6 +56,30 @@ export type EventPage = {
   hasMore: boolean;
 };
 
+/** One line of an event leaderboard. */
+export type LeaderboardRow = {
+  rank: number;
+  player: string;
+  /** Two-letter home code as eShoe prints it; empty when there is none. */
+  state: string;
+  won: number;
+  lost: number;
+  /** Ringer percentage; `null` when eShoe has not calculated one yet. */
+  rgrPct: number | null;
+};
+
+/** Standings for a single class within an event. */
+export type LeaderboardSection = {
+  code: string;
+  name: string;
+  rows: LeaderboardRow[];
+};
+
+export type Leaderboard = {
+  eventId: number;
+  sections: LeaderboardSection[];
+};
+
 /** Seconds between score refreshes. The brief asks for "every few seconds". */
 export const REFRESH_SECONDS = 5;
 

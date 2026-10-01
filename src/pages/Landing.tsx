@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { EventBrowser } from "@/components/EventBrowser";
 import { DEFAULT_EVENT_ID } from "@/lib/eshoe";
 
 const rise = {
@@ -14,17 +13,17 @@ const STEPS = [
   {
     number: "01",
     title: "Choose an event",
-    body: "Type an event id, or pick one from the list. Every event on eShoe is one tap away.",
+    body: "Type the event id from eShoe and the board loads it. Change it whenever you want to follow a different one.",
   },
   {
     number: "02",
     title: "Select a class",
-    body: "Switch between classes and games without losing the feed — the board keeps refreshing itself.",
+    body: "Move between classes and games while the scores refresh themselves every few seconds.",
   },
   {
     number: "03",
-    title: "Pop out a game",
-    body: "Click any match to bring it up large, then keep an eye on every other court at the same time.",
+    title: "Pop it out",
+    body: "Click a match for a big head-to-head score, or open the leaderboard for standings across every class.",
   },
 ];
 
@@ -56,12 +55,6 @@ export default function Landing() {
             Live horseshoe scoreboard
           </span>
           <div className="ml-auto flex items-center gap-5">
-            <Link
-              to="/auth"
-              className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Sign in
-            </Link>
             <Link
               to="/scoreboard"
               className="bg-foreground px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80"
@@ -96,9 +89,9 @@ export default function Landing() {
             transition={{ duration: 0.5, delay: 0.12 }}
             className="mt-7 max-w-xl text-[15px] leading-7 text-muted-foreground"
           >
-            Pick an event, choose a class, and watch the scores update on their
-            own. Built for players and families who just want to know what is
-            happening on the court.
+            Enter an event, choose a class, and watch the scores update on their
+            own — standings included. Built for players and families who just
+            want to know what is happening on the court.
           </motion.p>
 
           <motion.div
@@ -113,12 +106,6 @@ export default function Landing() {
               Open the scoreboard
               <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
             </Link>
-            <a
-              href="#events"
-              className="border border-border/70 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
-            >
-              Browse events
-            </a>
           </motion.div>
 
           <motion.form
@@ -151,7 +138,7 @@ export default function Landing() {
         </section>
 
         {/* How it works */}
-        <section className="mx-auto max-w-6xl px-5 sm:px-8">
+        <section className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
           <div className="grid divide-y divide-border/70 border-y border-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {STEPS.map((step) => (
               <div key={step.number} className="px-0 py-8 sm:px-8 sm:first:pl-0 sm:last:pr-0">
@@ -167,29 +154,6 @@ export default function Landing() {
               </div>
             ))}
           </div>
-        </section>
-
-        {/* Events */}
-        <section id="events" className="mx-auto max-w-6xl px-5 pt-20 pb-24 sm:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border/70 pb-5">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                Events
-              </p>
-              <h2 className="mt-3 text-2xl font-light tracking-tight text-foreground sm:text-3xl">
-                Find a tournament
-              </h2>
-            </div>
-            <p className="max-w-sm text-sm leading-6 text-muted-foreground">
-              Search by name, city or charter, then open the event to see every
-              class and game in progress.
-            </p>
-          </div>
-
-          <EventBrowser
-            onSelect={(id) => navigate(`/scoreboard?event=${id}`)}
-            className="mt-6"
-          />
         </section>
       </main>
 

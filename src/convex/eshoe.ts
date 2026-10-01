@@ -1,6 +1,15 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
-import type { EventClass, EventInfo, EventPage, EventSummary, GameRow } from "../lib/eshoe";
+import type {
+  EventClass,
+  EventInfo,
+  EventPage,
+  EventSummary,
+  GameRow,
+  Leaderboard,
+  LeaderboardRow,
+  LeaderboardSection,
+} from "../lib/eshoe";
 
 /**
  * Read-only proxy for the public NHPA eShoe pages.
@@ -217,3 +226,131 @@ export const games = action({
     return { rows: parseGames(html) };
   },
 });
+
+/**
+ * Event standings.
+ *
+ * Despite the `/api/` path this endpoint answers with an HTML page built for
+ * an old-school scrolling display: a `<pre>` block of fixed-width columns,
+ * one section per class. The widths the separator row advertises do not quite
+ * match the widths the data is printed with, so rows are tokenised on runs of
+ * two or more spaces and the trailing numeric fields are read right-to-left.
+ */
+export const leaderboard = action({
+  args: { eventId: v.number() },
+  handler: async (_ctx, args): Promise<Leaderboard> => {
+    const html = await getHtml(`/api/EventLeaderBoard/${args.eventId}`, {});
+    return { eventId: args.eventId, sections: parseLeaderboard(html) };
+  },
+});
+
+/** The `<pre>` body, split into lines, with entities decoded but spacing kept. */
+function leaderboardLines(html: string): string[] {
+  const match = /<pre>([\s\S]*?)<\/pre>/i.exec(html);
+  if (!match) return [];
+  return decodeEntities(match[1]).split(/\r?\n/);
+}
+
+/** A row of dashes, e.g. `--- ------   --   ---    ----    ----`. */
+function isLeaderboardRule(line: string): boolean {
+  if (!/^[\s-]+$/.test(line)) return false;
+  return (line.match(/-+/g) ?? []).length >= 2;
+}
+
+/** The ` #  Player  St  Won  Lost  Rgr%` line sitting above a rule. */
+function isLeaderboardColumnHeader(line: string): boolean {
+  return /^\s*#/.test(line) && /Player/.test(line);
+}
+
+function parseLeaderboardHeading(line: string): {
+  code: string;
+  name: string;
+} {
+  const trimmed = line.trim();
+  const match = /^(\S{1,16})\s{2,}(\S.*)$/.exec(trimmed);
+  if (match) return { code: match[1], name: match[2].trim() };
+  return { code: "", name: trimmed };
+}
+
+function parseLeaderboardRow(line: string): LeaderboardRow | null {
+  const tokens = line
+    .split(/\s{2,}/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+  if (tokens.length < 4) return null;
+  if (!/^\d+\.$/.test(tokens[0])) return null;
+
+  // Read the numeric tail right-to-left so an empty `St` column cannot shift
+  // everything along: won, lost and (optionally) ringer percentage.
+  const numeric: string[] = [];
+  let index = tokens.length - 1;
+  while (index >= 1 && numeric.length < 3 && /^\d+(?:\.\d+)?$/.test(tokens[index])) {
+    numeric.unshift(tokens[index]);
+    index -= 1;
+  }
+  if (numeric.length < 2) return null;
+
+  const head = tokens.slice(1, index + 1);
+  if (head.length === 0) return null;
+
+  let player = head.join(" ");
+  let state = "";
+  const last = head[head.length - 1];
+  if (head.length > 1 && /^[A-Z]{2}$/.test(last)) {
+    state = last;
+    player = head.slice(0, -1).join(" ");
+  }
+  if (!player) return null;
+
+  const won = Number.parseFloat(numeric[0]);
+  const lost = Number.parseFloat(numeric[1]);
+  const rgrPct = numeric.length > 2 ? Number.parseFloat(numeric[2]) : Number.NaN;
+
+  return {
+    rank: Number.parseInt(tokens[0], 10),
+    player,
+    state,
+    won: Number.isFinite(won) ? won : 0,
+    lost: Number.isFinite(lost) ? lost : 0,
+    rgrPct: Number.isFinite(rgrPct) ? rgrPct : null,
+  };
+}
+
+function parseLeaderboard(html: string): LeaderboardSection[] {
+  const lines = leaderboardLines(html);
+  const sections: LeaderboardSection[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!isLeaderboardRule(lines[i])) continue;
+
+    // Step back over the column header to the "A  Class A" heading.
+    let headingIndex = i - 1;
+    if (headingIndex >= 0 && isLeaderboardColumnHeader(lines[headingIndex])) {
+      headingIndex -= 1;
+    }
+    while (headingIndex >= 0 && lines[headingIndex].trim() === "") headingIndex -= 1;
+
+    const heading =
+      headingIndex >= 0
+        ? parseLeaderboardHeading(lines[headingIndex])
+        : { code: "", name: "" };
+
+    const rows: LeaderboardRow[] = [];
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const line = lines[j];
+      if (
+        line.trim() === "" ||
+        isLeaderboardRule(line) ||
+        isLeaderboardColumnHeader(line)
+      ) {
+        break;
+      }
+      const row = parseLeaderboardRow(line);
+      if (row) rows.push(row);
+    }
+
+    sections.push({ ...heading, rows });
+  }
+
+  return sections;
+}

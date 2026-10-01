@@ -19,7 +19,7 @@ import {
   leaderScore,
   sourceUrl,
 } from "@/lib/eshoe";
-import type { EventInfo, GameRow, Match } from "@/lib/eshoe";
+import type { EventInfo, GameRow, LeaderboardSection, Match } from "@/lib/eshoe";
 import { cn } from "@/lib/utils";
 
 const EMPTY_ROWS: GameRow[] = [];
@@ -34,6 +34,13 @@ type Feed = {
 
 /** What the slow-moving event lookup last produced for one event. */
 type Info = { eventId: number; value: EventInfo | null };
+
+/** What we know about an event's standings. */
+type LeaderboardState = {
+  eventId: number;
+  sections: LeaderboardSection[];
+  error: string | null;
+};
 
 /** "Class A · Game 1 · Court 2" — the identity of a single match. */
 function matchLabel(match: Match) {
@@ -107,6 +114,7 @@ export default function Scoreboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fetchGames = useAction(api.eshoe.games);
   const fetchEventInfo = useAction(api.eshoe.eventInfo);
+  const fetchLeaderboard = useAction(api.eshoe.leaderboard);
 
   const eventId = Number(searchParams.get("event")) || DEFAULT_EVENT_ID;
   const eventClassId = Number(searchParams.get("class")) || 0;
@@ -117,6 +125,8 @@ export default function Scoreboard() {
   const [gameFilter, setGameFilter] = useState<number | null>(null);
   const [poppedKey, setPoppedKey] = useState<string | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardState | null>(null);
   const [classFilter, setClassFilter] = useState<{ eventId: number; query: string }>({
     eventId,
     query: "",
@@ -200,6 +210,52 @@ export default function Scoreboard() {
     };
   }, [eventId, eventClassId, fetchGames]);
 
+  // Standings are only worth fetching while someone is actually reading them.
+  useEffect(() => {
+    if (!leaderboardOpen) return;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const load = async (force = false) => {
+      if (inFlight) return;
+      if (!force && document.hidden) return;
+      inFlight = true;
+      try {
+        const result = await fetchLeaderboard({ eventId });
+        if (cancelled) return;
+        setLeaderboard({ eventId, sections: result.sections, error: null });
+      } catch {
+        if (cancelled) return;
+        setLeaderboard((previous) =>
+          previous && previous.eventId === eventId
+            ? { ...previous, error: "Could not load the leaderboard." }
+            : {
+                eventId,
+                sections: [],
+                error: "Could not load the leaderboard.",
+              },
+        );
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void load(true);
+    const timer = window.setInterval(() => void load(), REFRESH_SECONDS * 1000);
+
+    const onVisibility = () => {
+      if (!document.hidden) void load(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [leaderboardOpen, eventId, fetchLeaderboard]);
+
   // Everything below is derived, so switching event or class simply falls out
   // of the data instead of needing a reset pass.
   const currentFeed =
@@ -208,6 +264,8 @@ export default function Scoreboard() {
   const hasLoaded = currentFeed !== null;
   const feedError = currentFeed?.error ?? null;
   const eventInfo = info && info.eventId === eventId ? info.value : null;
+  const currentLeaderboard =
+    leaderboard && leaderboard.eventId === eventId ? leaderboard : null;
 
   const matches = useMemo(() => groupMatches(rows), [rows]);
   const numbers = useMemo(() => gameNumbers(rows), [rows]);
@@ -302,13 +360,6 @@ export default function Scoreboard() {
                 Live · {countdown}s
               </span>
             </span>
-            <button
-              type="button"
-              onClick={() => setBrowserOpen(true)}
-              className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
-            >
-              Browse events
-            </button>
           </div>
         </div>
       </header>
@@ -353,6 +404,22 @@ export default function Scoreboard() {
                   Load
                 </button>
               </form>
+
+              <button
+                type="button"
+                onClick={() => setLeaderboardOpen(true)}
+                className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
+              >
+                Leaderboard
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBrowserOpen(true)}
+                className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
+              >
+                Browse events
+              </button>
 
               <a
                 href={sourceUrl(eventId, eventClassId)}
@@ -601,6 +668,125 @@ export default function Scoreboard() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Leaderboard */}
+      <Dialog open={leaderboardOpen} onOpenChange={setLeaderboardOpen}>
+        <DialogContent className="gap-0 border-border/70 p-0 shadow-none sm:max-w-3xl">
+          <div className="p-6 sm:p-8">
+            <DialogHeader className="sm:text-left">
+              <DialogTitle className="text-xl font-light tracking-tight">
+                Leaderboard
+              </DialogTitle>
+              <DialogDescription className="text-muted-foreground">
+                {eventInfo?.name
+                  ? `${eventInfo.name} · event ${eventId}`
+                  : `Event ${eventId}`}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="mt-6 max-h-[58vh] overflow-y-auto pr-1">
+              {currentLeaderboard === null ? (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                  Loading standings…
+                </p>
+              ) : currentLeaderboard.sections.length === 0 ? (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                  No standings have been published for this event yet.
+                </p>
+              ) : (
+                <div className="space-y-9">
+                  {currentLeaderboard.sections.map((section, sectionIndex) => (
+                    <section
+                      key={`${section.code}-${section.name}-${sectionIndex}`}
+                    >
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                        {section.name || `Class ${section.code}`}
+                      </p>
+                      {section.rows.length === 0 ? (
+                        <p className="mt-3 text-sm text-muted-foreground">
+                          No results yet.
+                        </p>
+                      ) : (
+                        <div className="mt-3 overflow-x-auto">
+                          <table className="w-full text-sm whitespace-nowrap">
+                            <thead>
+                              <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                                <th className="py-2 pr-3 text-left font-normal">
+                                  #
+                                </th>
+                                <th className="py-2 pr-3 text-left font-normal">
+                                  Player
+                                </th>
+                                <th className="py-2 pr-3 text-left font-normal">
+                                  St
+                                </th>
+                                <th className="py-2 pr-3 text-right font-normal">
+                                  Won
+                                </th>
+                                <th className="py-2 pr-3 text-right font-normal">
+                                  Lost
+                                </th>
+                                <th className="py-2 text-right font-normal">
+                                  Rgr%
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/60">
+                              {section.rows.map((row, rowIndex) => (
+                                <tr key={`${row.player}-${rowIndex}`}>
+                                  <td className="py-2.5 pr-3 text-muted-foreground tabular-nums">
+                                    {row.rank}.
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-foreground">
+                                    {row.player}
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-muted-foreground">
+                                    {row.state || "—"}
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-right text-muted-foreground tabular-nums">
+                                    {row.won.toFixed(1)}
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-right text-muted-foreground tabular-nums">
+                                    {row.lost.toFixed(1)}
+                                  </td>
+                                  <td className="py-2.5 text-right text-foreground tabular-nums">
+                                    {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {currentLeaderboard?.error && (
+              <p className="mt-5 border border-border/70 px-4 py-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                {currentLeaderboard.error}
+              </p>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+              <span className="flex items-center gap-2 tabular-nums">
+                <PulsingDot />
+                Live · refreshes every {REFRESH_SECONDS}s
+              </span>
+              <a
+                href={`https://www.nhpa-eshoe.com/api/EventLeaderBoard/${eventId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="transition-colors hover:text-foreground"
+              >
+                Source
+              </a>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
