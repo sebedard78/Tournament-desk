@@ -1,26 +1,55 @@
 import { motion } from "framer-motion";
+import { Link } from "react-router";
 
 export default function NotFound() {
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="min-h-screen flex flex-col"
+      transition={{ duration: 0.4 }}
+      className="flex min-h-screen flex-col bg-background text-foreground"
     >
-
-      
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <div className="max-w-5xl mx-auto relative px-4">
-          <div className="flex items-center justify-center min-h-[200px]">
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
-              <p className="text-lg text-gray-600">Page Not Found</p>
-            </div>
-          </div>
+      <header className="border-b border-border/70">
+        <div className="mx-auto flex max-w-6xl items-center px-5 py-4 sm:px-8">
+          <Link
+            to="/"
+            className="text-[13px] font-medium uppercase tracking-[0.34em] text-foreground"
+          >
+            Ringer
+          </Link>
+          <span className="ml-auto text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            Live horseshoe scoreboard
+          </span>
         </div>
-      </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 py-20 sm:px-8">
+        <p className="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+          Error 404
+        </p>
+        <h1 className="mt-5 max-w-2xl text-4xl leading-[1.05] font-light tracking-tight text-foreground sm:text-6xl">
+          There is no board here.
+        </h1>
+        <p className="mt-6 max-w-md text-[15px] leading-7 text-muted-foreground">
+          The page you asked for does not exist. The live scores are one click
+          away.
+        </p>
+
+        <div className="mt-10 flex flex-wrap gap-4">
+          <Link
+            to="/scoreboard"
+            className="bg-foreground px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+          >
+            Open the scoreboard
+          </Link>
+          <Link
+            to="/"
+            className="border border-border/70 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
+          >
+            Back to home
+          </Link>
+        </div>
+      </main>
     </motion.div>
   );
 }

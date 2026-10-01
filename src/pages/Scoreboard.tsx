@@ -117,6 +117,10 @@ export default function Scoreboard() {
   const [gameFilter, setGameFilter] = useState<number | null>(null);
   const [poppedKey, setPoppedKey] = useState<string | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [classFilter, setClassFilter] = useState<{ eventId: number; query: string }>({
+    eventId,
+    query: "",
+  });
 
   // Class names and the event title barely move, so they poll slowly.
   useEffect(() => {
@@ -222,6 +226,23 @@ export default function Scoreboard() {
     () => [{ id: 0, name: "Live now" }, ...(eventInfo?.classes ?? [])],
     [eventInfo],
   );
+
+  // Some events run 60+ classes. Scope the filter to its event so a leftover
+  // search can never hide the classes of the event you moved on to.
+  const classQuery = classFilter.eventId === eventId ? classFilter.query : "";
+  const filteredClassOptions = useMemo(() => {
+    const needle = classQuery.trim().toLowerCase();
+    if (!needle) return classOptions;
+    const kept = classOptions.filter(
+      (option) => option.id === 0 || option.name.toLowerCase().includes(needle),
+    );
+    const active = classOptions.find((option) => option.id === eventClassId);
+    if (active && !kept.some((option) => option.id === active.id)) kept.push(active);
+    return kept;
+  }, [classOptions, classQuery, eventClassId]);
+  const noClassMatches =
+    classQuery.trim() !== "" &&
+    !filteredClassOptions.some((option) => option.id !== 0);
 
   const notFound = Boolean(
     eventInfo && eventInfo.name === null && eventInfo.classes.length === 0,
@@ -348,11 +369,24 @@ export default function Scoreboard() {
 
         {/* Class selection */}
         <section className="mt-10">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-            Class
-          </p>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+              Class
+            </p>
+            {classOptions.length > 12 && (
+              <input
+                value={classQuery}
+                onChange={(changeEvent) =>
+                  setClassFilter({ eventId, query: changeEvent.target.value })
+                }
+                placeholder="Filter classes"
+                aria-label="Filter classes"
+                className="w-44 max-w-[50%] border-b border-border/70 bg-transparent pb-1 text-right text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground"
+              />
+            )}
+          </div>
           <div className="mt-3 flex gap-1 overflow-x-auto rounded-lg bg-muted/70 p-1">
-            {classOptions.map((option) => (
+            {filteredClassOptions.map((option) => (
               <button
                 key={option.id}
                 type="button"
@@ -368,6 +402,11 @@ export default function Scoreboard() {
                 {option.name}
               </button>
             ))}
+            {noClassMatches && (
+              <p className="px-3 py-1.5 text-[12px] whitespace-nowrap text-muted-foreground">
+                No classes match.
+              </p>
+            )}
           </div>
         </section>
 
