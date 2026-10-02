@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="Live NHPA horseshoe scoreboard. Pick an event, choose a class, and watch every game refresh itself."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <title>Ringer · Live Horseshoe Scoreboard</title>
+  <script>
+    // Resolve day/night before first paint so a night-time visitor never sees
+    // the page flash white. Mirrors src/hooks/use-theme.ts.
+    (function () {
+      try {
+        var saved = localStorage.getItem("ringer-theme");
+        var hour = new Date().getHours();
+        var mode =
+          saved === "day" || saved === "night"
+            ? saved
+            : hour >= 6 && hour < 19
+              ? "day"
+              : "night";
+        if (mode === "night") document.documentElement.classList.add("dark");
+        document.documentElement.style.colorScheme = mode;
+      } catch (error) {}
+    })();
+  </script>
+  <script type="module" crossorigin src="/assets/index-CCwNWx4T.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/react-vendor-DjQq-2oL.js">
+  <link rel="modulepreload" crossorigin href="/assets/framer-motion-DKIkFoof.js">
+  <link rel="modulepreload" crossorigin href="/assets/radix-ui-BDlh-cfH.js">
+  <link rel="modulepreload" crossorigin href="/assets/charts-DDvjA3Ep.js">
+  <link rel="stylesheet" crossorigin href="/assets/index-FNEhU6iD.css">
+</head>
+
+
+<body>
+  <div id="root"></div>
+</body>
+
+</html>
