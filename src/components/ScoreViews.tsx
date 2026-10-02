@@ -1,7 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { REFRESH_SECONDS, leaderScore, matchLabel, sourceUrl } from "@/lib/eshoe";
+import {
+  LEADERBOARD_ROTATE_SECONDS,
+  REFRESH_SECONDS,
+  leaderScore,
+  matchLabel,
+  sourceUrl,
+} from "@/lib/eshoe";
 import type { LeaderboardSection, Match } from "@/lib/eshoe";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +86,118 @@ export function MatchScoreboard({
   );
 }
 
-/** One table per class, in the order eShoe prints them. */
+/** The standings table for a single class. */
+function ClassStandings({
+  section,
+  display,
+}: {
+  section: LeaderboardSection;
+  display: boolean;
+}) {
+  return (
+    <section>
+      <p
+        className={cn(
+          "uppercase tracking-[0.18em] text-warm",
+          display ? "text-xs" : "text-[11px]",
+        )}
+      >
+        {section.name || `Class ${section.code}`}
+      </p>
+
+      {section.rows.length === 0 ? (
+        <p
+          className={cn(
+            "text-muted-foreground",
+            display ? "mt-4 text-base" : "mt-3 text-sm",
+          )}
+        >
+          No results yet.
+        </p>
+      ) : (
+        <div className={display ? "mt-4 overflow-x-auto" : "mt-3 overflow-x-auto"}>
+          <table
+            className={cn(
+              "w-full whitespace-nowrap",
+              display ? "text-base" : "text-sm",
+            )}
+          >
+            <thead>
+              <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                <th className="py-2 pr-3 text-left font-normal">#</th>
+                <th className="py-2 pr-3 text-left font-normal">Player</th>
+                <th className="py-2 pr-3 text-left font-normal">St</th>
+                <th className="py-2 pr-3 text-right font-normal">Won</th>
+                <th className="py-2 pr-3 text-right font-normal">Lost</th>
+                <th className="py-2 text-right font-normal">Rgr%</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {section.rows.map((row, rowIndex) => (
+                <tr key={`${row.player}-${rowIndex}`}>
+                  <td
+                    className={cn(
+                      "pr-3 text-muted-foreground tabular-nums",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.rank}.
+                  </td>
+                  <td
+                    className={cn(
+                      "pr-3 text-foreground",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.player}
+                  </td>
+                  <td
+                    className={cn(
+                      "pr-3 text-muted-foreground",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.state || "—"}
+                  </td>
+                  <td
+                    className={cn(
+                      "pr-3 text-right text-muted-foreground tabular-nums",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.won.toFixed(1)}
+                  </td>
+                  <td
+                    className={cn(
+                      "pr-3 text-right text-muted-foreground tabular-nums",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.lost.toFixed(1)}
+                  </td>
+                  <td
+                    className={cn(
+                      "text-right text-foreground tabular-nums",
+                      display ? "py-3.5" : "py-2.5",
+                    )}
+                  >
+                    {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The event's standings, one class at a time. When several classes have
+ * results posted, the view rotates through them on its own so a live
+ * display never needs a scroll; the chips below jump straight to a class.
+ */
 export function LeaderboardTables({
   sections,
   size = "panel",
@@ -89,106 +206,56 @@ export function LeaderboardTables({
   size?: ViewSize;
 }) {
   const display = size === "display";
+  const count = sections.length;
+  const [index, setIndex] = useState(0);
+  const active = count > 0 ? Math.min(index, count - 1) : 0;
+
+  // Rotate on a timer. Because the effect re-schedules whenever `active`
+  // changes, every flip — automatic or a manual jump — earns a full dwell.
+  useEffect(() => {
+    if (count <= 1) return;
+    const timer = setInterval(() => {
+      setIndex((current) => (Math.min(current, count - 1) + 1) % count);
+    }, LEADERBOARD_ROTATE_SECONDS * 1000);
+    return () => clearInterval(timer);
+  }, [active, count]);
+
+  if (count === 0) return null;
+
+  const section = sections[active];
 
   return (
-    <div className={display ? "space-y-12" : "space-y-9"}>
-      {sections.map((section, sectionIndex) => (
-        <section key={`${section.code}-${section.name}-${sectionIndex}`}>
-          <p
-            className={cn(
-              "uppercase tracking-[0.18em] text-warm",
-              display ? "text-xs" : "text-[11px]",
-            )}
-          >
-            {section.name || `Class ${section.code}`}
-          </p>
+    <div className="space-y-7">
+      <div
+        key={`${active}-${section.code}-${section.name}`}
+        className="animate-in fade-in-0 slide-in-from-bottom-2 duration-500"
+      >
+        <ClassStandings section={section} display={display} />
+      </div>
 
-          {section.rows.length === 0 ? (
-            <p
+      {count > 1 && (
+        <nav
+          aria-label="Leaderboard classes"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {sections.map((entry, entryIndex) => (
+            <button
+              key={`${entry.code}-${entry.name}-${entryIndex}`}
+              type="button"
+              onClick={() => setIndex(entryIndex)}
               className={cn(
-                "text-muted-foreground",
-                display ? "mt-4 text-base" : "mt-3 text-sm",
+                "border px-3 py-1.5 uppercase tracking-[0.14em] transition-colors",
+                display ? "text-xs" : "text-[11px]",
+                entryIndex === active
+                  ? "border-warm bg-warm text-background"
+                  : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground",
               )}
             >
-              No results yet.
-            </p>
-          ) : (
-            <div className={display ? "mt-4 overflow-x-auto" : "mt-3 overflow-x-auto"}>
-              <table
-                className={cn(
-                  "w-full whitespace-nowrap",
-                  display ? "text-base" : "text-sm",
-                )}
-              >
-                <thead>
-                  <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-                    <th className="py-2 pr-3 text-left font-normal">#</th>
-                    <th className="py-2 pr-3 text-left font-normal">Player</th>
-                    <th className="py-2 pr-3 text-left font-normal">St</th>
-                    <th className="py-2 pr-3 text-right font-normal">Won</th>
-                    <th className="py-2 pr-3 text-right font-normal">Lost</th>
-                    <th className="py-2 text-right font-normal">Rgr%</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {section.rows.map((row, rowIndex) => (
-                    <tr key={`${row.player}-${rowIndex}`}>
-                      <td
-                        className={cn(
-                          "pr-3 text-muted-foreground tabular-nums",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.rank}.
-                      </td>
-                      <td
-                        className={cn(
-                          "pr-3 text-foreground",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.player}
-                      </td>
-                      <td
-                        className={cn(
-                          "pr-3 text-muted-foreground",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.state || "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "pr-3 text-right text-muted-foreground tabular-nums",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.won.toFixed(1)}
-                      </td>
-                      <td
-                        className={cn(
-                          "pr-3 text-right text-muted-foreground tabular-nums",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.lost.toFixed(1)}
-                      </td>
-                      <td
-                        className={cn(
-                          "text-right text-foreground tabular-nums",
-                          display ? "py-3.5" : "py-2.5",
-                        )}
-                      >
-                        {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ))}
+              {entry.name || `Class ${entry.code}`}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
@@ -273,6 +340,12 @@ export function LeaderboardDisplay({
       <h1 className="mt-4 text-4xl font-light tracking-tight sm:text-5xl">
         Leaderboard
       </h1>
+
+      {sections !== null && sections.length > 1 && (
+        <p className="mt-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+          Rotates through {sections.length} classes · every {LEADERBOARD_ROTATE_SECONDS}s
+        </p>
+      )}
 
       <div className="mt-10">
         {sections === null ? (

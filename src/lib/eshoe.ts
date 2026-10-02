@@ -83,6 +83,9 @@ export type Leaderboard = {
 /** Seconds between score refreshes. The brief asks for "every few seconds". */
 export const REFRESH_SECONDS = 5;
 
+/** Seconds each class stays on the leaderboard before it rotates to the next. */
+export const LEADERBOARD_ROTATE_SECONDS = 10;
+
 /** The event id from the brief, used when nothing is selected yet. */
 export const DEFAULT_EVENT_ID = 4826006;
 
