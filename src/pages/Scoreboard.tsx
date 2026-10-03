@@ -73,15 +73,23 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
           return (
             <div
               key={`${player.player}-${index}`}
-              className="flex items-baseline justify-between gap-4 py-2.5"
+              className="flex items-center justify-between gap-4 py-2.5"
             >
-              <span
-                className={cn(
-                  "min-w-0 truncate text-lg",
-                  isLeading ? "text-foreground" : "text-muted-foreground",
+              <span className="min-w-0">
+                <span
+                  className={cn(
+                    "block truncate text-lg",
+                    isLeading ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {player.player}
+                </span>
+                {/* eShoe only reports shoes/ringers while a game is live. */}
+                {(player.shoes > 0 || player.rgrs > 0) && (
+                  <span className="mt-1 block uppercase tabular-nums text-xs tracking-[0.14em] text-muted-foreground">
+                    Shoes {player.shoes} · Rgrs {player.rgrs}
+                  </span>
                 )}
-              >
-                {player.player}
               </span>
               <span
                 className={cn(
