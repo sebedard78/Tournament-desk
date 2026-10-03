@@ -1,4 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -13,6 +18,9 @@ import { cn } from "@/lib/utils";
 
 /** Scales a panel from the in-page pop-out to a full window on a second screen. */
 export type ViewSize = "panel" | "display";
+
+/** How fast a too-tall leaderboard glides down, in pixels per second. */
+const GLIDE_PX_PER_SECOND = 80;
 
 export function PulsingDot() {
   return (
@@ -50,8 +58,8 @@ export function MatchScoreboard({
                 className={cn(
                   "truncate",
                   size === "display"
-                    ? "text-2xl sm:text-4xl"
-                    : "text-lg sm:text-xl",
+                    ? "text-3xl sm:text-5xl"
+                    : "text-xl sm:text-2xl",
                   isLeading ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -62,8 +70,8 @@ export function MatchScoreboard({
                   className={cn(
                     "uppercase text-muted-foreground/80 tabular-nums",
                     size === "display"
-                      ? "mt-3 text-sm tracking-[0.16em]"
-                      : "mt-1.5 text-[11px] tracking-[0.14em]",
+                      ? "mt-3 text-lg tracking-[0.16em]"
+                      : "mt-1.5 text-xs tracking-[0.14em]",
                   )}
                 >
                   Shoes {player.shoes} · Rgrs {player.rgrs}
@@ -73,7 +81,9 @@ export function MatchScoreboard({
             <p
               className={cn(
                 "leading-none font-light tabular-nums",
-                size === "display" ? "text-7xl sm:text-8xl" : "text-5xl sm:text-6xl",
+                size === "display"
+                  ? "text-8xl sm:text-9xl"
+                  : "text-6xl sm:text-7xl",
                 isLeading ? "text-warm" : "text-muted-foreground",
               )}
             >
@@ -99,7 +109,7 @@ function ClassStandings({
       <p
         className={cn(
           "uppercase tracking-[0.18em] text-warm",
-          display ? "text-xs" : "text-[11px]",
+          display ? "text-xl" : "text-xs",
         )}
       >
         {section.name || `Class ${section.code}`}
@@ -109,7 +119,7 @@ function ClassStandings({
         <p
           className={cn(
             "text-muted-foreground",
-            display ? "mt-4 text-base" : "mt-3 text-sm",
+            display ? "mt-4 text-xl" : "mt-3 text-base",
           )}
         >
           No results yet.
@@ -119,11 +129,16 @@ function ClassStandings({
           <table
             className={cn(
               "w-full whitespace-nowrap",
-              display ? "text-base" : "text-sm",
+              display ? "text-2xl" : "text-base",
             )}
           >
             <thead>
-              <tr className="border-b border-border/70 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+              <tr
+                className={cn(
+                  "border-b border-border/70 uppercase tracking-[0.12em] text-muted-foreground",
+                  display ? "text-lg" : "text-[11px]",
+                )}
+              >
                 <th className="py-2 pr-3 text-left font-normal">#</th>
                 <th className="py-2 pr-3 text-left font-normal">Player</th>
                 <th className="py-2 pr-3 text-left font-normal">St</th>
@@ -138,7 +153,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "pr-3 text-muted-foreground tabular-nums",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.rank}.
@@ -146,7 +161,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "pr-3 text-foreground",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.player}
@@ -154,7 +169,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "pr-3 text-muted-foreground",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.state || "—"}
@@ -162,7 +177,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "pr-3 text-right text-muted-foreground tabular-nums",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.won.toFixed(1)}
@@ -170,7 +185,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "pr-3 text-right text-muted-foreground tabular-nums",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.lost.toFixed(1)}
@@ -178,7 +193,7 @@ function ClassStandings({
                   <td
                     className={cn(
                       "text-right text-foreground tabular-nums",
-                      display ? "py-3.5" : "py-2.5",
+                      display ? "py-4" : "py-3",
                     )}
                   >
                     {row.rgrPct === null ? "—" : row.rgrPct.toFixed(2)}
@@ -209,6 +224,7 @@ export function LeaderboardTables({
   const count = sections.length;
   const [index, setIndex] = useState(0);
   const active = count > 0 ? Math.min(index, count - 1) : 0;
+  const takenOverRef = useRef(false);
 
   // Rotate on a timer. Because the effect re-schedules whenever `active`
   // changes, every flip — automatic or a manual jump — earns a full dwell.
@@ -219,6 +235,39 @@ export function LeaderboardTables({
     }, LEADERBOARD_ROTATE_SECONDS * 1000);
     return () => clearInterval(timer);
   }, [active, count]);
+
+  // A wheel or touch from the operator means they want to drive; let them.
+  useEffect(() => {
+    if (!display) return;
+    const takeOver = () => {
+      takenOverRef.current = true;
+    };
+    window.addEventListener("wheel", takeOver, { passive: true });
+    window.addEventListener("touchstart", takeOver, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", takeOver);
+      window.removeEventListener("touchstart", takeOver);
+    };
+  }, [display]);
+
+  // Bigger text can make a crowded class taller than the screen. Glide down
+  // it so every row passes by without anyone touching the page.
+  useEffect(() => {
+    if (!display || takenOverRef.current) return;
+    const overflow =
+      document.documentElement.scrollHeight - window.innerHeight;
+    if (overflow <= 16) return;
+
+    window.scrollTo(0, 0);
+    const duration = (overflow / GLIDE_PX_PER_SECOND) * 1000;
+    const startedAt = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      window.scrollTo(0, overflow * progress);
+      if (progress < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, display]);
 
   if (count === 0) return null;
 
@@ -244,8 +293,10 @@ export function LeaderboardTables({
               type="button"
               onClick={() => setIndex(entryIndex)}
               className={cn(
-                "border px-3 py-1.5 uppercase tracking-[0.14em] transition-colors",
-                display ? "text-xs" : "text-[11px]",
+                "border uppercase tracking-[0.14em] transition-colors",
+                display
+                  ? "px-4 py-2 text-base"
+                  : "px-3 py-1.5 text-xs",
                 entryIndex === active
                   ? "border-warm bg-warm text-background"
                   : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground",
@@ -282,11 +333,11 @@ function DisplayShell({
           >
             Ringer
           </Link>
-          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+          <span className="text-sm uppercase tracking-[0.18em] text-muted-foreground">
             {eyebrow}
           </span>
           <span className="ml-auto flex items-center gap-3">
-            <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-live tabular-nums">
+            <span className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-live tabular-nums">
               <PulsingDot />
               Refreshes every {REFRESH_SECONDS}s
             </span>
@@ -300,7 +351,7 @@ function DisplayShell({
       </main>
 
       <footer className="border-t border-border/70">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:px-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-xs uppercase tracking-[0.16em] text-muted-foreground sm:px-10">
           <span>{footer}</span>
           <a
             href={sourceUrl(eventId)}
@@ -334,26 +385,26 @@ export function LeaderboardDisplay({
       eyebrow={eventName ?? `Event ${eventId}`}
       footer="Leaderboard"
     >
-      <p className="text-[11px] uppercase tracking-[0.24em] text-warm">
+      <p className="text-xs uppercase tracking-[0.24em] text-warm">
         Event {eventId}
       </p>
-      <h1 className="mt-4 text-4xl font-light tracking-tight sm:text-5xl">
+      <h1 className="mt-5 text-5xl font-light tracking-tight sm:text-6xl">
         Leaderboard
       </h1>
 
       {sections !== null && sections.length > 1 && (
-        <p className="mt-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <p className="mt-3 text-sm uppercase tracking-[0.18em] text-muted-foreground">
           Rotates through {sections.length} classes · every {LEADERBOARD_ROTATE_SECONDS}s
         </p>
       )}
 
       <div className="mt-10">
         {sections === null ? (
-          <p className="py-16 text-center text-base text-muted-foreground">
+          <p className="py-16 text-center text-lg text-muted-foreground">
             Loading standings…
           </p>
         ) : sections.length === 0 ? (
-          <p className="py-16 text-center text-base text-muted-foreground">
+          <p className="py-16 text-center text-lg text-muted-foreground">
             No standings have been published for this event yet.
           </p>
         ) : (
@@ -397,7 +448,7 @@ export function GameDisplay({
       footer={match ? matchLabel(match) : wanted}
     >
       {!ready ? (
-        <p className="py-20 text-center text-base text-muted-foreground">
+        <p className="py-20 text-center text-lg text-muted-foreground">
           Loading game…
         </p>
       ) : match === null ? (
@@ -410,10 +461,10 @@ export function GameDisplay({
         </div>
       ) : (
         <div className="mx-auto max-w-4xl">
-          <p className="text-[11px] uppercase tracking-[0.24em] text-warm">
+          <p className="text-xs uppercase tracking-[0.24em] text-warm">
             {matchLabel(match)}
           </p>
-          <h1 className="mt-4 text-3xl font-light tracking-tight sm:text-4xl">
+          <h1 className="mt-4 text-4xl font-light tracking-tight sm:text-5xl">
             {match.players.map((player) => player.player).join(" vs ")}
           </h1>
           <div className="mt-9">

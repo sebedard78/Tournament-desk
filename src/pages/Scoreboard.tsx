@@ -61,7 +61,7 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
       className="group w-full border border-border/70 bg-card p-5 text-left transition-colors hover:border-foreground/45 hover:bg-muted/40"
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        <span className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
           {matchLabel(match)}
         </span>
         <Maximize2 className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
@@ -77,7 +77,7 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
             >
               <span
                 className={cn(
-                  "min-w-0 truncate text-sm",
+                  "min-w-0 truncate text-lg",
                   isLeading ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -85,7 +85,7 @@ function MatchCard({ match, onPop }: { match: Match; onPop: () => void }) {
               </span>
               <span
                 className={cn(
-                  "text-2xl leading-none tabular-nums",
+                  "text-4xl leading-none tabular-nums",
                   isLeading ? "text-warm" : "text-muted-foreground",
                 )}
               >
