@@ -55,7 +55,9 @@ function OnCourtNow({
           display ? "text-xl" : "text-sm",
         )}
       >
-        Nothing on this court yet.
+        {state.lastBegunGame === null
+          ? "Nothing on this court yet."
+          : "Between games."}
       </p>
     );
   }
