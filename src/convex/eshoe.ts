@@ -462,6 +462,12 @@ export function parsePlayerDraw(html: string): PlayerDrawGame[] {
  * it. Reading the opponents back out of the draw is tempting, but the roster
  * already lists both sides of every match, so this stays free of name matching
  * and of the duplicate-name traps that come with it.
+ *
+ * A bucket is also flagged `started` once any of its entrants carries a result
+ * or a ringer percentage for that game: eShoe scores the game as it is played,
+ * so this is the one signal the draw itself gives about how far a court has
+ * come — and the live feed only lists games in progress, which leaves the
+ * moments between them unaccounted for.
  */
 export function buildBoard(args: {
   eventId: number;
@@ -470,7 +476,12 @@ export function buildBoard(args: {
   players: ClassPlayer[];
   draws: Map<number, PlayerDrawGame[]>;
 }): CourtBoard {
-  type Bucket = { court: number; players: string[]; rgrPct: number | null };
+  type Bucket = {
+    court: number;
+    players: string[];
+    rgrPct: number | null;
+    started: boolean;
+  };
   const byGame = new Map<number, Map<number, Bucket>>();
 
   for (const player of args.players) {
@@ -485,7 +496,12 @@ export function buildBoard(args: {
 
       let bucket = courts.get(entry.court);
       if (!bucket) {
-        bucket = { court: entry.court, players: [], rgrPct: null };
+        bucket = {
+          court: entry.court,
+          players: [],
+          rgrPct: null,
+          started: false,
+        };
         courts.set(entry.court, bucket);
       }
 
@@ -493,6 +509,7 @@ export function buildBoard(args: {
       if (bucket.rgrPct === null && entry.rgrPct !== null) {
         bucket.rgrPct = entry.rgrPct;
       }
+      if (entry.result !== "" || entry.rgrPct !== null) bucket.started = true;
     }
   }
 
@@ -502,7 +519,11 @@ export function buildBoard(args: {
       game,
       matches: [...courts.values()]
         .sort((a, b) => a.court - b.court)
-        .map((bucket) => ({ court: bucket.court, players: bucket.players })),
+        .map((bucket) => ({
+          court: bucket.court,
+          players: bucket.players,
+          started: bucket.started,
+        })),
     }));
 
   const courts = [

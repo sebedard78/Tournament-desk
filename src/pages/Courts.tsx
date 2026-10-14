@@ -33,10 +33,15 @@ type DrawState = {
   error: string | null;
 };
 
-/** What the live score feed last produced for one class. */
+/**
+ * What the live score feed last produced.
+ *
+ * The feed is eShoe's own "games in progress" list for the whole event, so it
+ * is not tied to a class: switching class reuses what is already on screen
+ * instead of blanking the board.
+ */
 type LiveState = {
   eventId: number;
-  eventClassId: number;
   rows: GameRow[];
   error: string | null;
 };
@@ -149,9 +154,12 @@ export default function Courts() {
 
   // Live scores refresh on the short cycle the scoreboard already uses. The
   // full-window display wants them too, so it is not skipped here.
+  //
+  // The feed is asked for the whole event on purpose: a class-scoped request
+  // answers with that class's entire schedule — every game, on every court, all
+  // day — so "which game is on this court now" has to come from the list of
+  // games actually being scored, which is what leaving the class off returns.
   useEffect(() => {
-    if (eventClassId === 0) return;
-
     let cancelled = false;
     let inFlight = false;
     let seconds = REFRESH_SECONDS;
@@ -161,20 +169,17 @@ export default function Courts() {
       if (!force && document.hidden) return;
       inFlight = true;
       try {
-        const result = await fetchGames({ eventId, eventClassId });
+        const result = await fetchGames({ eventId, eventClassId: 0 });
         if (!cancelled) {
-          setLive({ eventId, eventClassId, rows: result.rows, error: null });
+          setLive({ eventId, rows: result.rows, error: null });
         }
       } catch {
         if (!cancelled) {
           setLive((previous) =>
-            previous &&
-            previous.eventId === eventId &&
-            previous.eventClassId === eventClassId
+            previous && previous.eventId === eventId
               ? { ...previous, error: "Could not reach eShoe — retrying." }
               : {
                   eventId,
-                  eventClassId,
                   rows: EMPTY_ROWS,
                   error: "Could not reach eShoe — retrying.",
                 },
@@ -209,7 +214,7 @@ export default function Courts() {
       window.clearInterval(ticker);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [eventId, eventClassId, fetchGames]);
+  }, [eventId, fetchGames]);
 
   const board = draw && draw.eventId === eventId && draw.eventClassId === eventClassId
     ? draw.value
@@ -218,14 +223,8 @@ export default function Courts() {
     draw && draw.eventId === eventId && draw.eventClassId === eventClassId
       ? draw.error
       : null;
-  const liveRows =
-    live && live.eventId === eventId && live.eventClassId === eventClassId
-      ? live.rows
-      : EMPTY_ROWS;
-  const liveError =
-    live && live.eventId === eventId && live.eventClassId === eventClassId
-      ? live.error
-      : null;
+  const liveRows = live && live.eventId === eventId ? live.rows : EMPTY_ROWS;
+  const liveError = live && live.eventId === eventId ? live.error : null;
 
   const liveMatches = useMemo(() => groupMatches(liveRows), [liveRows]);
   const loadingBoard = eventClassId !== 0 && board === null && drawerError === null;

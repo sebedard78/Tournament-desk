@@ -5,7 +5,7 @@
  * game, opponent and court — so the board can say where a player is headed
  * next instead of only what happens to be on a court this second. The types
  * here are what the UI consumes; the HTML parsing that fills them lives in
- * `src/convex/courtsParse.ts`.
+ * `src/convex/eshoe.ts`.
  */
 
 import type { Match } from "./eshoe";
@@ -35,6 +35,11 @@ export type ClassPlayer = {
 export type CourtMatch = {
   court: number;
   players: string[];
+  /**
+   * eShoe has a result or a ringer score for this game, so it has been started
+   * (and may already be over). Unstarted games carry neither.
+   */
+  started: boolean;
 };
 
 /** Every matchup that shares a game number. */
@@ -91,6 +96,22 @@ export function nextGameOnCourt(
   return null;
 }
 
+/**
+ * The last game `court` has begun, or null when it has not played yet.
+ *
+ * This is what keeps the board honest between games: the live feed only lists
+ * games being scored right now, so a court sitting one out would otherwise look
+ * like it had never played and be sent back to game 1.
+ */
+export function lastBegunGame(board: CourtBoard, court: number): number | null {
+  let last: number | null = null;
+  for (const drawGame of board.games) {
+    const match = drawGame.matches.find((entry) => entry.court === court);
+    if (match?.started) last = drawGame.game;
+  }
+  return last;
+}
+
 /** "A vs B" for a matchup, or an em dash when there is nobody to show. */
 export function formatMatchup(match: CourtMatch | null): string {
   if (!match || match.players.length === 0) return "—";
@@ -103,11 +124,13 @@ export type CourtStatus = "live" | "next" | "final";
 /** Where a single court stands: playing, up next, or out of games. */
 export type CourtState = {
   court: number;
-  /** Game on this court now — from the live feed, else from eShoe's ringer column. */
+  /** Game on this court now, from eShoe's in-progress feed. */
   currentGame: number | null;
   current: CourtMatch | null;
   /** Live scores, present only while the feed reports this court playing. */
   live: Match | null;
+  /** Last game eShoe has begun on this court, or null before its first. */
+  lastBegunGame: number | null;
   /** The court's next game, or null once its rotation is done. */
   nextGame: number | null;
   next: CourtMatch | null;
@@ -116,25 +139,33 @@ export type CourtState = {
 
 /**
  * Work out what every court is doing: the game on it now and the one after.
- * The live feed wins over eShoe's ringer column because it also carries the
- * score; the column is the fallback for the moments between refreshes.
+ *
+ * `live` is eShoe's own "games in progress" list — the games being scored this
+ * second, and the only place a live score comes from. For the moments between
+ * games it says nothing, so how far each court has come is read from the draw
+ * instead (see `lastBegunGame`), which is what lets "up next" move on.
  */
 export function courtStates(board: CourtBoard, live: Match[]): CourtState[] {
   return board.courts.map((court) => {
-    const liveMatch = live.find((match) => match.court === court) ?? null;
-    const fallbackGame =
-      board.inProgressGame !== null &&
-      matchOnCourt(board, board.inProgressGame, court) !== null
-        ? board.inProgressGame
-        : null;
-    const currentGame = liveMatch ? liveMatch.game : fallbackGame;
-    const nextGame = nextGameOnCourt(board, currentGame, court);
+    // The feed spans the whole event, so a court number alone is not enough:
+    // another class may be playing on the same number. When eShoe has not yet
+    // cleared a game it has finished, the later of the two is the one on court.
+    let liveMatch: Match | null = null;
+    for (const match of live) {
+      if (match.court !== court) continue;
+      if (board.classLabel && match.classLabel !== board.classLabel) continue;
+      if (liveMatch === null || match.game > liveMatch.game) liveMatch = match;
+    }
+    const lastStarted = lastBegunGame(board, court);
+    const reached = liveMatch ? liveMatch.game : lastStarted;
+    const nextGame = nextGameOnCourt(board, reached, court);
 
     return {
       court,
-      currentGame,
-      current: matchOnCourt(board, currentGame, court),
+      currentGame: liveMatch ? liveMatch.game : null,
+      current: liveMatch ? matchOnCourt(board, liveMatch.game, court) : null,
       live: liveMatch,
+      lastBegunGame: lastStarted,
       nextGame,
       next: matchOnCourt(board, nextGame, court),
       status: liveMatch ? "live" : nextGame !== null ? "next" : "final",
