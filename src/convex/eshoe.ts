@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import type {
+  ClassPlayer,
+  CourtBoard,
+  DrawGame,
+  PlayerDrawGame,
+} from "../lib/courts";
+import type {
   EventClass,
   EventInfo,
   EventPage,
@@ -39,6 +45,37 @@ async function getHtml(
     const response = await fetch(url.toString(), {
       signal: controller.signal,
       headers: { Accept: "text/html,application/xhtml+xml" },
+    });
+    if (!response.ok) {
+      throw new Error(`eShoe responded ${response.status} for ${path}`);
+    }
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The player lookup is a form POST; a plain GET returns an empty shell, so the
+ * request has to match the shape the page's own script sends.
+ */
+async function postForm(
+  path: string,
+  body: Record<string, string | number>,
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(SITE + path, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Accept: "text/html,application/xhtml+xml",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams(
+        Object.entries(body).map(([key, value]) => [key, String(value)]),
+      ).toString(),
     });
     if (!response.ok) {
       throw new Error(`eShoe responded ${response.status} for ${path}`);
@@ -354,3 +391,215 @@ function parseLeaderboard(html: string): LeaderboardSection[] {
 
   return sections;
 }
+
+/**
+ * Court assignments.
+ *
+ * eShoe's "Court Assignment" page is a player search that answers with one
+ * entrant's whole draw, and the entries page lists a class's roster. Reading
+ * the entries table and then every entrant's draw rebuilds the class-wide,
+ * court-by-court schedule the board renders.
+ */
+
+/** A class can list hundreds of entrants; cap the fan-out we will do. */
+const MAX_ROSTER = 64;
+/** How many draw requests to have in flight at once. */
+const DRAW_CONCURRENCY = 8;
+
+/** The entries table: card id, name, charter, division, entry %, class. */
+export function parseRoster(html: string): ClassPlayer[] {
+  const players: ClassPlayer[] = [];
+  const seen = new Set<number>();
+
+  for (const cells of tableRows(html)) {
+    if (cells.length < 7) continue;
+    const playerId = toCount(cells[1]);
+    const name = text(cells[2]);
+    if (playerId <= 0 || !name || seen.has(playerId)) continue;
+    seen.add(playerId);
+    players.push({
+      playerId,
+      name,
+      charter: text(cells[3]),
+      division: text(cells[4]),
+      entryPct: text(cells[5]),
+      classLabel: text(cells[6]),
+    });
+  }
+
+  return players;
+}
+
+/** One entrant's draw: `Game`, `Opponent`, `WL`, `Rngr%`, `Court`. */
+export function parsePlayerDraw(html: string): PlayerDrawGame[] {
+  const games: PlayerDrawGame[] = [];
+
+  for (const cells of tableRows(html)) {
+    if (cells.length < 5) continue;
+    const game = toCount(cells[0]);
+    const court = toCount(cells[4]);
+    if (game <= 0 || court <= 0) continue;
+
+    const rgrRaw = text(cells[3]);
+    const rgrPct = rgrRaw ? Number.parseFloat(rgrRaw) : Number.NaN;
+
+    games.push({
+      game,
+      opponent: text(cells[1]),
+      court,
+      result: text(cells[2]),
+      rgrPct: Number.isFinite(rgrPct) ? rgrPct : null,
+    });
+  }
+
+  return games;
+}
+
+/**
+ * Fold every entrant's draw into one class-wide, court-by-court schedule.
+ *
+ * Each `(game, court)` bucket collects the names of the entrants assigned to
+ * it. Reading the opponents back out of the draw is tempting, but the roster
+ * already lists both sides of every match, so this stays free of name matching
+ * and of the duplicate-name traps that come with it.
+ */
+export function buildBoard(args: {
+  eventId: number;
+  eventClassId: number;
+  classLabel: string;
+  players: ClassPlayer[];
+  draws: Map<number, PlayerDrawGame[]>;
+}): CourtBoard {
+  type Bucket = { court: number; players: string[]; rgrPct: number | null };
+  const byGame = new Map<number, Map<number, Bucket>>();
+
+  for (const player of args.players) {
+    for (const entry of args.draws.get(player.playerId) ?? []) {
+      if (entry.court <= 0) continue;
+
+      let courts = byGame.get(entry.game);
+      if (!courts) {
+        courts = new Map<number, Bucket>();
+        byGame.set(entry.game, courts);
+      }
+
+      let bucket = courts.get(entry.court);
+      if (!bucket) {
+        bucket = { court: entry.court, players: [], rgrPct: null };
+        courts.set(entry.court, bucket);
+      }
+
+      if (!bucket.players.includes(player.name)) bucket.players.push(player.name);
+      if (bucket.rgrPct === null && entry.rgrPct !== null) {
+        bucket.rgrPct = entry.rgrPct;
+      }
+    }
+  }
+
+  const games: DrawGame[] = [...byGame.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([game, courts]) => ({
+      game,
+      matches: [...courts.values()]
+        .sort((a, b) => a.court - b.court)
+        .map((bucket) => ({ court: bucket.court, players: bucket.players })),
+    }));
+
+  const courts = [
+    ...new Set(games.flatMap((game) => game.matches.map((match) => match.court))),
+  ].sort((a, b) => a - b);
+
+  // eShoe only prints a ringer score for the game being played, which is how
+  // the board knows where the class is without watching the live feed.
+  let inProgressGame: number | null = null;
+  for (const [game, buckets] of byGame) {
+    if ([...buckets.values()].some((bucket) => bucket.rgrPct !== null)) {
+      inProgressGame = Math.max(inProgressGame ?? 0, game);
+    }
+  }
+
+  return {
+    eventId: args.eventId,
+    eventClassId: args.eventClassId,
+    classLabel: args.classLabel,
+    courts,
+    games,
+    totalGames: games.length > 0 ? games[games.length - 1].game : 0,
+    inProgressGame,
+    players: args.players,
+  };
+}
+
+/** Every entrant of one class, with the card id the draw lookup needs. */
+export const eventRoster = action({
+  args: { eventId: v.number(), eventClassId: v.number() },
+  handler: async (_ctx, args): Promise<ClassPlayer[]> => {
+    const html = await getHtml("/Home/FeaturedEvents/EventPlayers", {
+      EventId: args.eventId,
+      EventClassId: args.eventClassId,
+    });
+    return parseRoster(html);
+  },
+});
+
+/** One entrant's full draw: game, opponent and court for the whole class. */
+export const playerDraw = action({
+  args: { eventId: v.number(), playerId: v.number() },
+  handler: async (_ctx, args): Promise<PlayerDrawGame[]> => {
+    const html = await postForm("/Home/FeaturedEvents/GetMyCourts", {
+      EventId: args.eventId,
+      PlayerId: args.playerId,
+    });
+    return parsePlayerDraw(html);
+  },
+});
+
+/**
+ * The full court-by-court schedule for a class.
+ *
+ * The draw is slow-moving — courts are fixed for the day — so the board fetches
+ * this on a lazy cycle and keeps the fast score refresh on the live feed.
+ */
+export const courtBoard = action({
+  args: { eventId: v.number(), eventClassId: v.number() },
+  handler: async (_ctx, args): Promise<CourtBoard> => {
+    const rosterHtml = await getHtml("/Home/FeaturedEvents/EventPlayers", {
+      EventId: args.eventId,
+      EventClassId: args.eventClassId,
+    });
+
+    const players = parseRoster(rosterHtml)
+      .filter((player) => player.playerId > 0)
+      .slice(0, MAX_ROSTER);
+
+    const draws = new Map<number, PlayerDrawGame[]>();
+
+    // Batched so a 64-player class opens eight sockets, not sixty-four, and one
+    // entrant whose lookup fails never sinks the whole board.
+    for (let index = 0; index < players.length; index += DRAW_CONCURRENCY) {
+      const batch = players.slice(index, index + DRAW_CONCURRENCY);
+      const results = await Promise.all(
+        batch.map(async (player) => {
+          try {
+            const html = await postForm("/Home/FeaturedEvents/GetMyCourts", {
+              EventId: args.eventId,
+              PlayerId: player.playerId,
+            });
+            return [player.playerId, parsePlayerDraw(html)] as const;
+          } catch {
+            return [player.playerId, [] as PlayerDrawGame[]] as const;
+          }
+        }),
+      );
+      for (const [playerId, draw] of results) draws.set(playerId, draw);
+    }
+
+    return buildBoard({
+      eventId: args.eventId,
+      eventClassId: args.eventClassId,
+      classLabel: players[0]?.classLabel ?? "",
+      players,
+      draws,
+    });
+  },
+});

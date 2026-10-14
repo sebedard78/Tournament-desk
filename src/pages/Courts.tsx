@@ -55,7 +55,7 @@ export default function Courts() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fetchEventInfo = useAction(api.eshoe.eventInfo);
   const fetchGames = useAction(api.eshoe.games);
-  const fetchBoard = useAction(api.courts.courtBoard);
+  const fetchBoard = useAction(api.eshoe.courtBoard);
 
   const eventId = Number(searchParams.get("event")) || DEFAULT_EVENT_ID;
   const requestedClass = Number(searchParams.get("class")) || 0;
