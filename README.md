@@ -21,6 +21,51 @@ Use bun for the package manager.
 
 This project is set up already and running on a cloud environment, as well as a convex development in the sandbox.
 
+## Running locally
+
+Run the backend and the frontend in two terminals.
+
+1. Install dependencies:
+
+   ```bash
+   bun install
+   ```
+
+2. Start Convex and leave it running:
+
+   ```bash
+   npx convex dev
+   ```
+
+   On the first run this logs you in, links the project to a deployment (create
+   one, or add this project to the existing deployment), pushes everything in
+   `src/convex/`, regenerates `src/convex/_generated/`, and writes `.env.local`
+   with `CONVEX_DEPLOYMENT` and `VITE_CONVEX_URL`.
+
+3. In a second terminal, start the frontend:
+
+   ```bash
+   npm run dev
+   ```
+
+   Then open http://localhost:5173. Deep links work too, e.g.
+   http://localhost:5173/courts?event=4826006&class=604.
+
+Notes:
+
+- `src/convex/_generated/` and `.env.local` are gitignored. They do not exist
+  after a fresh clone, so `npx convex dev` must run before `tsc` or a build will
+  typecheck against a missing API. The Convex CLI recreates both, so never
+  commit or hand-edit them.
+- A brand-new deployment also needs the auth env vars below set on the Convex
+  side. An existing deployment already has them.
+
+  ```bash
+  npx convex env set JWKS "..."
+  npx convex env set JWT_PRIVATE_KEY "..."
+  npx convex env set SITE_URL "http://localhost:5173"
+  ```
+
 ## Environment Variables
 
 The project is set up with project specific CONVEX_DEPLOYMENT and VITE_CONVEX_URL environment variables on the client side.
