@@ -423,11 +423,28 @@ export function parseRoster(html: string): ClassPlayer[] {
       charter: text(cells[3]),
       division: text(cells[4]),
       entryPct: text(cells[5]),
-      classLabel: text(cells[6]),
+      classLabel: parseRosterClass(cells),
     });
   }
 
   return players;
+}
+
+/**
+ * The class code, e.g. "A".
+ *
+ * Singles list seven columns and doubles nine — the team and the partner's
+ * entry percentage push the code along — so reading the column singles use
+ * hands doubles a percentage instead. The code is the last column in both
+ * layouts, so that is where this looks, and only a value that reads like a code
+ * is accepted over the singles position.
+ */
+function parseRosterClass(cells: string[]): string {
+  const trailing = text(cells[cells.length - 1]);
+  if (/^[A-Za-z0-9][A-Za-z0-9 .-]{0,15}$/.test(trailing) && /[A-Za-z]/.test(trailing)) {
+    return trailing;
+  }
+  return text(cells[6]);
 }
 
 /** One entrant's draw: `Game`, `Opponent`, `WL`, `Rngr%`, `Court`. */
