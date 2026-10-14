@@ -58,6 +58,12 @@ export default function Landing() {
           <div className="ml-auto flex items-center gap-3">
             <ThemeToggle />
             <Link
+              to="/courts"
+              className="hidden text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:text-foreground sm:inline"
+            >
+              Court assignments
+            </Link>
+            <Link
               to="/scoreboard"
               className="bg-warm px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-background transition-opacity hover:opacity-80"
             >
@@ -106,6 +112,13 @@ export default function Landing() {
               className="group flex items-center gap-2 bg-warm px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
             >
               Open the scoreboard
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
+            </Link>
+            <Link
+              to="/courts"
+              className="group flex items-center gap-2 border border-border/70 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
+            >
+              Who is on next
               <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
             </Link>
           </motion.div>

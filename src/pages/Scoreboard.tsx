@@ -468,7 +468,13 @@ export default function Scoreboard() {
             Live horseshoe scoreboard
           </span>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-4">
+            <Link
+              to={`/courts?event=${eventId}`}
+              className="hidden text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:text-foreground sm:inline"
+            >
+              Court assignments
+            </Link>
             <span className="flex items-center gap-2">
               <PulsingDot />
               <span className="text-[11px] uppercase tracking-[0.18em] text-live tabular-nums">

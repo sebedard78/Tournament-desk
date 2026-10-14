@@ -311,8 +311,8 @@ export function LeaderboardTables({
   );
 }
 
-/** Chrome shared by the two full-window views: no controls, just the numbers. */
-function DisplayShell({
+/** Chrome shared by the full-window views: no controls, just the numbers. */
+export function DisplayShell({
   eventId,
   eyebrow,
   footer,

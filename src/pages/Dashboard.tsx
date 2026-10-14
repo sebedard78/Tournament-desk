@@ -60,8 +60,15 @@ export default function Dashboard() {
 
         <div className="mt-10 flex flex-wrap gap-4">
           <Link
-            to="/scoreboard"
+            to="/courts"
             className="group flex items-center gap-2 bg-warm px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-background transition-opacity hover:opacity-80"
+          >
+            Court assignments
+            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
+          </Link>
+          <Link
+            to="/scoreboard"
+            className="group flex items-center gap-2 border border-border/70 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
           >
             Open the scoreboard
             <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
