@@ -1,11 +1,7 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { usePageGlide } from "@/hooks/use-page-glide";
 import {
   LEADERBOARD_ROTATE_SECONDS,
   REFRESH_SECONDS,
@@ -18,9 +14,6 @@ import { cn } from "@/lib/utils";
 
 /** Scales a panel from the in-page pop-out to a full window on a second screen. */
 export type ViewSize = "panel" | "display";
-
-/** How fast a too-tall leaderboard glides down, in pixels per second. */
-const GLIDE_PX_PER_SECOND = 80;
 
 export function PulsingDot() {
   return (
@@ -224,7 +217,10 @@ export function LeaderboardTables({
   const count = sections.length;
   const [index, setIndex] = useState(0);
   const active = count > 0 ? Math.min(index, count - 1) : 0;
-  const takenOverRef = useRef(false);
+
+  // Bigger text can make a crowded class taller than the screen; the glide
+  // walks down it so every row passes by without anyone touching the page.
+  usePageGlide(display, active);
 
   // Rotate on a timer. Because the effect re-schedules whenever `active`
   // changes, every flip — automatic or a manual jump — earns a full dwell.
@@ -235,39 +231,6 @@ export function LeaderboardTables({
     }, LEADERBOARD_ROTATE_SECONDS * 1000);
     return () => clearInterval(timer);
   }, [active, count]);
-
-  // A wheel or touch from the operator means they want to drive; let them.
-  useEffect(() => {
-    if (!display) return;
-    const takeOver = () => {
-      takenOverRef.current = true;
-    };
-    window.addEventListener("wheel", takeOver, { passive: true });
-    window.addEventListener("touchstart", takeOver, { passive: true });
-    return () => {
-      window.removeEventListener("wheel", takeOver);
-      window.removeEventListener("touchstart", takeOver);
-    };
-  }, [display]);
-
-  // Bigger text can make a crowded class taller than the screen. Glide down
-  // it so every row passes by without anyone touching the page.
-  useEffect(() => {
-    if (!display || takenOverRef.current) return;
-    const overflow =
-      document.documentElement.scrollHeight - window.innerHeight;
-    if (overflow <= 16) return;
-
-    window.scrollTo(0, 0);
-    const duration = (overflow / GLIDE_PX_PER_SECOND) * 1000;
-    const startedAt = performance.now();
-    let frame = requestAnimationFrame(function step(now) {
-      const progress = Math.min((now - startedAt) / duration, 1);
-      window.scrollTo(0, overflow * progress);
-      if (progress < 1) frame = requestAnimationFrame(step);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [active, display]);
 
   if (count === 0) return null;
 

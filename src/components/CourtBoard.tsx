@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { DisplayShell, PulsingDot, type ViewSize } from "@/components/ScoreViews";
+import { usePageGlide } from "@/hooks/use-page-glide";
 import type { CourtBoard, CourtState } from "@/lib/courts";
 import { courtStates, formatMatchup } from "@/lib/courts";
 import { leaderScore } from "@/lib/eshoe";
@@ -209,53 +210,74 @@ export function CourtBoardGrid({
   );
 }
 
-/** `/courts?event=…&class=…&view=display` — the board alone, on a big screen. */
+/** One class's board as the display shows it. */
+export type DisplayBoard = { classLabel: string; board: CourtBoard };
+
+/**
+ * `/courts?event=…&view=display` — every class, on a big screen.
+ *
+ * The display is assumed to have no mouse: every class that has published a
+ * draw is stacked on one page, and the page glides down (and back to the top)
+ * on its own so no court is ever out of reach.
+ */
 export function CourtsDisplay({
   eventId,
   eventName,
-  classLabel,
-  board,
+  boards,
+  loading,
   live,
   error,
 }: {
   eventId: number;
   eventName: string | null;
-  classLabel: string;
-  board: CourtBoard | null;
+  boards: DisplayBoard[];
+  loading: boolean;
   live: Match[];
   error: string | null;
 }) {
+  // A fresh class arriving (or the day's first sweep finishing) starts over.
+  usePageGlide(true, `${eventId}:${boards.length}`, true);
+
   return (
     <DisplayShell
       eventId={eventId}
       eyebrow={eventName ?? `Event ${eventId}`}
-      footer={classLabel ? `Court assignments · Class ${classLabel}` : "Court assignments"}
+      footer="Court assignments · all classes"
     >
       <p className="text-xs uppercase tracking-[0.24em] text-warm">
-        Class {classLabel || "—"} · Event {eventId}
+        Event {eventId} · All classes
       </p>
       <h1 className="mt-5 text-5xl font-light tracking-tight sm:text-6xl">
         Up next
       </h1>
 
-      {board !== null && board.courts.length > 0 && (
-        <p className="mt-3 text-sm uppercase tracking-[0.18em] text-muted-foreground tabular-nums">
-          {board.courts.length} {board.courts.length === 1 ? "court" : "courts"} · Game{" "}
-          {board.inProgressGame ?? "—"} of {board.totalGames}
-        </p>
-      )}
-
       <div className="mt-10">
-        {board === null ? (
+        {boards.length === 0 ? (
           <p className="py-16 text-center text-lg text-muted-foreground">
-            Loading court assignments…
-          </p>
-        ) : board.courts.length === 0 ? (
-          <p className="py-16 text-center text-lg text-muted-foreground">
-            No court assignments have been posted for this class yet.
+            {loading
+              ? "Loading court assignments…"
+              : "No court assignments have been published for this event yet."}
           </p>
         ) : (
-          <CourtBoardGrid board={board} live={live} size="display" />
+          <div className="space-y-12">
+            {boards.map(({ classLabel, board }) => (
+              <section key={board.eventClassId}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 pb-3">
+                  <p className="text-base uppercase tracking-[0.18em] text-warm sm:text-lg">
+                    {classLabel ? `Class ${classLabel}` : "Class"}
+                  </p>
+                  <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
+                    {board.courts.length}{" "}
+                    {board.courts.length === 1 ? "court" : "courts"} · Game{" "}
+                    {board.inProgressGame ?? "—"} of {board.totalGames}
+                  </p>
+                </div>
+                <div className="mt-5">
+                  <CourtBoardGrid board={board} live={live} size="display" />
+                </div>
+              </section>
+            ))}
+          </div>
         )}
       </div>
 

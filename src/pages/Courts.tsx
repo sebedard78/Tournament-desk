@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAction } from "convex/react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
+import type { DisplayBoard } from "@/components/CourtBoard";
 import { CourtBoardGrid, CourtsDisplay } from "@/components/CourtBoard";
 import { EventBrowser } from "@/components/EventBrowser";
 import { PulsingDot } from "@/components/ScoreViews";
@@ -31,6 +32,19 @@ type DrawState = {
   eventClassId: number;
   value: CourtBoard | null;
   error: string | null;
+};
+
+/** One class's board in the all-classes display sweep. */
+type ClassBoardSlot = {
+  eventClassId: number;
+  board: CourtBoard | null;
+  error: string | null;
+};
+
+/** Everything the display's per-class draw lookups have produced so far. */
+type AllBoards = {
+  eventId: number;
+  slots: ClassBoardSlot[];
 };
 
 /**
@@ -68,6 +82,7 @@ export default function Courts() {
 
   const [info, setInfo] = useState<InfoState | null>(null);
   const [draw, setDraw] = useState<DrawState | null>(null);
+  const [allBoards, setAllBoards] = useState<AllBoards | null>(null);
   const [live, setLive] = useState<LiveState | null>(null);
   const [countdown, setCountdown] = useState(REFRESH_SECONDS);
   const [browserOpen, setBrowserOpen] = useState(false);
@@ -95,6 +110,9 @@ export default function Courts() {
 
   const eventInfo = info && info.eventId === eventId ? info.value : null;
   const classes = eventInfo?.classes ?? [];
+  // A stable key for the class list: the display sweeps every class's draw,
+  // and this list is rebuilt (new array identity) on each slow event poll.
+  const classIdsKey = classes.map((entry) => entry.id).join(",");
   // A class id in the URL is enough on its own, so a deep link to a board
   // renders without waiting on the slower event lookup.
   const eventClassId = requestedClass || classes[0]?.id || 0;
@@ -103,9 +121,10 @@ export default function Courts() {
     eventInfo && eventInfo.name === null && eventInfo.classes.length === 0,
   );
 
-  // The draw is fixed for the day, so it only needs a lazy refresh.
+  // The draw is fixed for the day, so it only needs a lazy refresh. The
+  // display fetches every class below, so it skips the single-class lookup.
   useEffect(() => {
-    if (eventClassId === 0) return;
+    if (view === "display" || eventClassId === 0) return;
 
     let cancelled = false;
     let inFlight = false;
@@ -150,7 +169,77 @@ export default function Courts() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [eventId, eventClassId, fetchBoard]);
+  }, [view, eventId, eventClassId, fetchBoard]);
+
+  // The display has no mouse and no class picker, so it carries every class
+  // at once. Each class's draw costs an eShoe roster call plus one lookup per
+  // entrant, so the sweep walks the classes two at a time on a lazy cycle —
+  // courts are fixed for the day, so freshness matters far less than not
+  // hammering the site the scoreboard shares.
+  useEffect(() => {
+    if (view !== "display" || classIdsKey === "") return;
+
+    const ids = classIdsKey
+      .split(",")
+      .map((value) => Number.parseInt(value, 10))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    if (ids.length === 0) return;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const loadAll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        for (let index = 0; index < ids.length; index += 2) {
+          if (cancelled) return;
+          await Promise.all(
+            ids.slice(index, index + 2).map(async (classId) => {
+              try {
+                const value = await fetchBoard({ eventId, eventClassId: classId });
+                if (!cancelled) {
+                  setAllBoards((previous) =>
+                    withSlot(previous, eventId, {
+                      eventClassId: classId,
+                      board: value,
+                      error: null,
+                    }),
+                  );
+                }
+              } catch {
+                if (!cancelled) {
+                  setAllBoards((previous) =>
+                    withSlot(previous, eventId, {
+                      eventClassId: classId,
+                      board: null,
+                      error: "Could not load the court draw — retrying.",
+                    }),
+                  );
+                }
+              }
+            }),
+          );
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void loadAll();
+    const timer = window.setInterval(() => void loadAll(), 60_000);
+
+    const onVisibility = () => {
+      if (!document.hidden) void loadAll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [view, eventId, classIdsKey, fetchBoard]);
 
   // Live scores refresh on the short cycle the scoreboard already uses. The
   // full-window display wants them too, so it is not skipped here.
@@ -255,9 +344,9 @@ export default function Courts() {
   };
 
   const openDisplay = () => {
+    // No class in the link: the display carries every class at once.
     const params = new URLSearchParams();
     params.set("event", String(eventId));
-    params.set("class", String(eventClassId));
     params.set("view", "display");
     const url = `${window.location.origin}/courts?${params.toString()}`;
     let opened: Window | null = null;
@@ -270,14 +359,46 @@ export default function Courts() {
   };
 
   if (view === "display") {
+    const slots = allBoards?.eventId === eventId ? allBoards.slots : [];
+    const slotById = new Map(slots.map((slot) => [slot.eventClassId, slot]));
+    const shown: DisplayBoard[] = [];
+    const counted = new Set<number>();
+
+    // Class order comes from the event listing; anything it has not caught up
+    // with yet still gets a section, at the end.
+    for (const entry of classes) {
+      counted.add(entry.id);
+      const slot = slotById.get(entry.id);
+      if (slot?.board && slot.board.courts.length > 0) {
+        shown.push({
+          classLabel: slot.board.classLabel || classCode(entry.name),
+          board: slot.board,
+        });
+      }
+    }
+    for (const slot of slots) {
+      if (counted.has(slot.eventClassId)) continue;
+      if (slot.board && slot.board.courts.length > 0) {
+        shown.push({
+          classLabel: slot.board.classLabel || `#${slot.eventClassId}`,
+          board: slot.board,
+        });
+      }
+    }
+
+    const slotError = slots.find((slot) => slot.error !== null)?.error ?? null;
+    const stillLoading =
+      classes.length === 0 ||
+      (shown.length === 0 && slots.length < classes.length);
+
     return (
       <CourtsDisplay
         eventId={eventId}
         eventName={eventInfo?.name ?? null}
-        classLabel={classLabel}
-        board={board}
+        boards={shown}
+        loading={stillLoading}
         live={liveMatches}
-        error={drawerError}
+        error={liveError ?? slotError}
       />
     );
   }
@@ -534,6 +655,22 @@ export default function Courts() {
       </Dialog>
     </div>
   );
+}
+
+/** Fold one class's result into the display's snapshot of every class. */
+function withSlot(
+  previous: AllBoards | null,
+  eventId: number,
+  slot: ClassBoardSlot,
+): AllBoards {
+  const slots =
+    previous && previous.eventId === eventId ? [...previous.slots] : [];
+  const index = slots.findIndex(
+    (entry) => entry.eventClassId === slot.eventClassId,
+  );
+  if (index >= 0) slots[index] = slot;
+  else slots.push(slot);
+  return { eventId, slots };
 }
 
 /** "Class A" → "A"; the short code eShoe prints next to a class. */
