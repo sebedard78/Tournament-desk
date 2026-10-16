@@ -74,7 +74,7 @@ function OnCourtNow({
             <span
               className={cn(
                 "min-w-0 truncate",
-                display ? "text-xl sm:text-2xl" : "text-sm",
+                display ? "text-lg xl:text-xl" : "text-sm",
                 isLeading ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -84,7 +84,7 @@ function OnCourtNow({
               <span
                 className={cn(
                   "shrink-0 tabular-nums",
-                  display ? "text-2xl" : "text-base",
+                  display ? "text-xl" : "text-base",
                   isLeading ? "text-warm" : "text-muted-foreground",
                 )}
               >
@@ -104,14 +104,14 @@ function CourtCard({ state, display }: { state: CourtState; display: boolean }) 
     <article
       className={cn(
         "flex flex-col border border-border/70 bg-card",
-        display ? "p-6 sm:p-7" : "p-5",
+        display ? "h-full p-4 xl:p-5" : "p-5",
       )}
     >
       <header className="flex items-center justify-between gap-3">
         <h3
           className={cn(
             "font-light tracking-tight text-foreground tabular-nums",
-            display ? "text-3xl sm:text-4xl" : "text-xl",
+            display ? "text-3xl xl:text-4xl" : "text-xl",
           )}
         >
           Court {state.court}
@@ -119,7 +119,12 @@ function CourtCard({ state, display }: { state: CourtState; display: boolean }) 
         <StatusPill state={state} display={display} />
       </header>
 
-      <div className="mt-5 border-t border-border/60 pt-4">
+      <div
+        className={cn(
+          "border-t border-border/60 pt-4",
+          display ? "mt-4 flex flex-1 flex-col justify-center" : "mt-5",
+        )}
+      >
         <p
           className={cn(
             "uppercase tracking-[0.18em] text-warm",
@@ -133,7 +138,7 @@ function CourtCard({ state, display }: { state: CourtState; display: boolean }) 
             <p
               className={cn(
                 "mt-2 leading-tight text-foreground",
-                display ? "text-3xl sm:text-4xl" : "text-lg",
+                display ? "text-2xl xl:text-3xl" : "text-lg",
               )}
             >
               {formatMatchup(state.next)}
@@ -161,7 +166,7 @@ function CourtCard({ state, display }: { state: CourtState; display: boolean }) 
         )}
       </div>
 
-      <div className="mt-5 border-t border-border/60 pt-4">
+      <div className={cn("border-t border-border/60 pt-4", display ? "mt-4" : "mt-5")}>
         <p
           className={cn(
             "uppercase tracking-[0.18em] text-muted-foreground",
@@ -188,17 +193,26 @@ export function CourtBoardGrid({
 }) {
   const display = size === "display";
   const states = board ? courtStates(board, live) : [];
+  // The full-window display knows its ceiling — four courts per class — so it
+  // lays them out as one row of equal columns that stretches edge to edge.
+  const columns = Math.min(Math.max(states.length, 1), 4);
 
   return (
     <div
       className={cn(
-        "grid gap-4",
-        display ? "sm:grid-cols-2 xl:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-3",
+        "grid",
+        display
+          ? "h-full gap-3 xl:gap-4"
+          : "gap-4 sm:grid-cols-2 lg:grid-cols-3",
       )}
+      style={
+        display ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined
+      }
     >
       {states.map((state, index) => (
         <motion.div
           key={state.court}
+          className={display ? "h-full" : undefined}
           initial={{ opacity: 0, y: display ? 10 : 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: Math.min(index * 0.04, 0.3) }}
@@ -259,6 +273,7 @@ function FittedToScreen({ children }: { children: ReactNode }) {
     <div ref={outerRef} className="overflow-hidden">
       <div
         ref={contentRef}
+        className="h-full"
         style={{ transform: `scale(${scale})`, transformOrigin: "top center" }}
       >
         {children}
@@ -270,9 +285,10 @@ function FittedToScreen({ children }: { children: ReactNode }) {
 /**
  * `/courts?event=…&view=display` — every class, on a big screen.
  *
- * The display is assumed to have no mouse: every class that has published a
- * draw is stacked on one page, and the page glides down (and back to the top)
- * on its own so no court is ever out of reach.
+ * The display has no mouse and no scroll: up to four classes of up to four
+ * courts are laid out edge to edge — one row per class — stretched to claim
+ * the whole viewport, with a last-resort scale-down if a tall slate still
+ * overflows. Every court is visible at once.
  */
 export function CourtsDisplay({
   eventId,
@@ -294,45 +310,54 @@ export function CourtsDisplay({
       eventId={eventId}
       eyebrow={eventName ?? `Event ${eventId}`}
       footer={null}
+      full
     >
-      <p className="text-xs uppercase tracking-[0.24em] text-warm">
-        Event {eventId} · All classes
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <p className="text-xs uppercase tracking-[0.24em] text-warm">
+          Event {eventId} · All classes
+        </p>
+        {error && (
+          <p className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+            {error}
+          </p>
+        )}
+      </div>
 
-      <div className="mt-8">
+      <div className="mt-3">
         <FittedToScreen>
           {boards.length === 0 ? (
-            <p className="py-16 text-center text-lg text-muted-foreground">
-              {loading
-                ? "Loading court assignments…"
-                : "No court assignments have been published for this event yet."}
-            </p>
+            <div className="flex h-full items-center justify-center">
+              <p className="text-center text-lg text-muted-foreground">
+                {loading
+                  ? "Loading court assignments…"
+                  : "No court assignments have been published for this event yet."}
+              </p>
+            </div>
           ) : (
-            <div className="space-y-12">
+            <div className="flex h-full flex-col gap-4">
               {boards.map(({ classLabel, board }) => (
-                <section key={board.eventClassId}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 pb-3">
-                    <p className="text-base uppercase tracking-[0.18em] text-warm sm:text-lg">
+                <section
+                  key={board.eventClassId}
+                  className="flex min-h-0 flex-1 gap-5 border-t border-border/60 pt-4 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex w-32 shrink-0 flex-col justify-center gap-1.5 xl:w-44">
+                    <p className="text-2xl uppercase tracking-[0.14em] text-warm xl:text-3xl">
                       {classLabel ? `Class ${classLabel}` : "Class"}
                     </p>
-                    <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
+                    <p className="text-sm uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
                       {board.courts.length}{" "}
-                      {board.courts.length === 1 ? "court" : "courts"} · Game{" "}
-                      {board.inProgressGame ?? "—"} of {board.totalGames}
+                      {board.courts.length === 1 ? "court" : "courts"}
+                    </p>
+                    <p className="text-sm uppercase tracking-[0.14em] text-muted-foreground tabular-nums">
+                      Game {board.inProgressGame ?? "—"} of {board.totalGames}
                     </p>
                   </div>
-                  <div className="mt-5">
+                  <div className="min-w-0 flex-1">
                     <CourtBoardGrid board={board} live={live} size="display" />
                   </div>
                 </section>
               ))}
             </div>
-          )}
-
-          {error && (
-            <p className="mt-8 border border-border/70 px-4 py-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-              {error}
-            </p>
           )}
         </FittedToScreen>
       </div>

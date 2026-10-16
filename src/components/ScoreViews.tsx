@@ -279,18 +279,33 @@ export function DisplayShell({
   eventId,
   eyebrow,
   footer,
+  full = false,
   children,
 }: {
   eventId: number;
   eyebrow: string;
   /** Pass `null` when the viewport is fully claimed by the content. */
   footer?: string | null;
+  /** Claim the whole viewport: no max-width, no page scroll, tight gutters. */
+  full?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div
+      className={cn(
+        "flex min-h-screen flex-col bg-background text-foreground",
+        full && "h-screen overflow-hidden",
+      )}
+    >
       <header className="border-b border-border/70">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-5 sm:px-10">
+        <div
+          className={cn(
+            "flex w-full flex-wrap items-center gap-x-6 gap-y-2",
+            full
+              ? "px-5 py-3.5 sm:px-7"
+              : "mx-auto max-w-7xl px-6 py-5 sm:px-10",
+          )}
+        >
           <Link
             to="/"
             className="text-[13px] font-medium uppercase tracking-[0.34em] text-foreground"
@@ -310,7 +325,14 @@ export function DisplayShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-9 sm:px-10 sm:py-12">
+      <main
+        className={cn(
+          "w-full flex-1",
+          full
+            ? "px-5 py-4 sm:px-7"
+            : "mx-auto max-w-7xl px-6 py-9 sm:px-10 sm:py-12",
+        )}
+      >
         {children}
       </main>
 
