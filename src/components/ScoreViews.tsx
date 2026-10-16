@@ -283,7 +283,8 @@ export function DisplayShell({
 }: {
   eventId: number;
   eyebrow: string;
-  footer: string;
+  /** Pass `null` when the viewport is fully claimed by the content. */
+  footer?: string | null;
   children: ReactNode;
 }) {
   return (
@@ -313,19 +314,21 @@ export function DisplayShell({
         {children}
       </main>
 
-      <footer className="border-t border-border/70">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-xs uppercase tracking-[0.16em] text-muted-foreground sm:px-10">
-          <span>{footer}</span>
-          <a
-            href={sourceUrl(eventId)}
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-foreground"
-          >
-            Source
-          </a>
-        </div>
-      </footer>
+      {footer !== null && (
+        <footer className="border-t border-border/70">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-5 text-xs uppercase tracking-[0.16em] text-muted-foreground sm:px-10">
+            <span>{footer}</span>
+            <a
+              href={sourceUrl(eventId)}
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-foreground"
+            >
+              Source
+            </a>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { DisplayShell, PulsingDot, type ViewSize } from "@/components/ScoreViews";
-import { usePageGlide } from "@/hooks/use-page-glide";
 import type { CourtBoard, CourtState } from "@/lib/courts";
 import { courtStates, formatMatchup } from "@/lib/courts";
 import { leaderScore } from "@/lib/eshoe";
@@ -213,6 +213,60 @@ export function CourtBoardGrid({
 /** One class's board as the display shows it. */
 export type DisplayBoard = { classLabel: string; board: CourtBoard };
 
+/** Breathing room left under the fitted block, in pixels. */
+const FIT_BOTTOM_GUTTER_PX = 8;
+
+/**
+ * Squeeze everything onto one screen: the block is measured after render and
+ * scaled down (never up) until it fits the space between the header and the
+ * bottom of the viewport, so a display with no mouse never needs to scroll no
+ * matter how many classes are playing.
+ */
+function FittedToScreen({ children }: { children: ReactNode }) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    const content = contentRef.current;
+    if (!outer || !content) return;
+
+    const measure = () => {
+      const top = outer.getBoundingClientRect().top;
+      const main = outer.closest("main");
+      const below = main
+        ? Number.parseFloat(getComputedStyle(main).paddingBottom)
+        : 0;
+      const available = window.innerHeight - top - below - FIT_BOTTOM_GUTTER_PX;
+      if (available <= 0) return;
+      outer.style.height = `${available}px`;
+      // Transforms do not affect layout, so this cannot loop with the observer.
+      setScale(Math.min(1, available / content.scrollHeight));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+
+  return (
+    <div ref={outerRef} className="overflow-hidden">
+      <div
+        ref={contentRef}
+        style={{ transform: `scale(${scale})`, transformOrigin: "top center" }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
  * `/courts?event=…&view=display` — every class, on a big screen.
  *
@@ -235,57 +289,53 @@ export function CourtsDisplay({
   live: Match[];
   error: string | null;
 }) {
-  // A fresh class arriving (or the day's first sweep finishing) starts over.
-  usePageGlide(true, `${eventId}:${boards.length}`, true);
-
   return (
     <DisplayShell
       eventId={eventId}
       eyebrow={eventName ?? `Event ${eventId}`}
-      footer="Court assignments · all classes"
+      footer={null}
     >
       <p className="text-xs uppercase tracking-[0.24em] text-warm">
         Event {eventId} · All classes
       </p>
-      <h1 className="mt-5 text-5xl font-light tracking-tight sm:text-6xl">
-        Up next
-      </h1>
 
-      <div className="mt-10">
-        {boards.length === 0 ? (
-          <p className="py-16 text-center text-lg text-muted-foreground">
-            {loading
-              ? "Loading court assignments…"
-              : "No court assignments have been published for this event yet."}
-          </p>
-        ) : (
-          <div className="space-y-12">
-            {boards.map(({ classLabel, board }) => (
-              <section key={board.eventClassId}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 pb-3">
-                  <p className="text-base uppercase tracking-[0.18em] text-warm sm:text-lg">
-                    {classLabel ? `Class ${classLabel}` : "Class"}
-                  </p>
-                  <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
-                    {board.courts.length}{" "}
-                    {board.courts.length === 1 ? "court" : "courts"} · Game{" "}
-                    {board.inProgressGame ?? "—"} of {board.totalGames}
-                  </p>
-                </div>
-                <div className="mt-5">
-                  <CourtBoardGrid board={board} live={live} size="display" />
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
+      <div className="mt-8">
+        <FittedToScreen>
+          {boards.length === 0 ? (
+            <p className="py-16 text-center text-lg text-muted-foreground">
+              {loading
+                ? "Loading court assignments…"
+                : "No court assignments have been published for this event yet."}
+            </p>
+          ) : (
+            <div className="space-y-12">
+              {boards.map(({ classLabel, board }) => (
+                <section key={board.eventClassId}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 pb-3">
+                    <p className="text-base uppercase tracking-[0.18em] text-warm sm:text-lg">
+                      {classLabel ? `Class ${classLabel}` : "Class"}
+                    </p>
+                    <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground tabular-nums">
+                      {board.courts.length}{" "}
+                      {board.courts.length === 1 ? "court" : "courts"} · Game{" "}
+                      {board.inProgressGame ?? "—"} of {board.totalGames}
+                    </p>
+                  </div>
+                  <div className="mt-5">
+                    <CourtBoardGrid board={board} live={live} size="display" />
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <p className="mt-8 border border-border/70 px-4 py-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+              {error}
+            </p>
+          )}
+        </FittedToScreen>
       </div>
-
-      {error && (
-        <p className="mt-8 border border-border/70 px-4 py-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-          {error}
-        </p>
-      )}
     </DisplayShell>
   );
 }
