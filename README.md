@@ -66,6 +66,35 @@ Notes:
   npx convex env set SITE_URL "http://localhost:5173"
   ```
 
+## Deploying the eShoe proxy
+
+eShoe's API and its public pages send no `Access-Control-Allow-Origin`, so the
+browser can only reach them through a same-origin path. Two things provide it:
+
+- `vite.config.ts` — while developing (`/eshoe-api`, `/eshoe-web`).
+- `eshoe-proxy.ts`, mounted in `main.ts` — wherever the app is actually served.
+
+`main.ts` already serves `dist/` from Deno and now forwards those same two
+paths, so a normal deploy needs no extra service:
+
+```bash
+npm run build
+# then run main.ts however this project is deployed
+```
+
+A host that only serves static files cannot run that proxy. Either keep the
+frontend on a runtime that can, or point the app at a proxy you host elsewhere:
+
+```bash
+VITE_ESHOE_API_BASE=https://my-proxy.example/eshoe-api
+VITE_ESHOE_WEB_BASE=https://my-proxy.example/eshoe-web
+```
+
+The proxy deliberately refuses cross-origin writes. eShoe authorises a score
+change with a game GUID alone and has no authentication, so a proxy that
+forwarded anything would let any page on the internet score games through your
+deployment. Do not add CORS headers to it.
+
 ## Environment Variables
 
 The project is set up with project specific CONVEX_DEPLOYMENT and VITE_CONVEX_URL environment variables on the client side.

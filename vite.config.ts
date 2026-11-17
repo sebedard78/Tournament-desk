@@ -4,6 +4,29 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
 
+/**
+ * eShoe sends no `Access-Control-Allow-Origin`, so the browser can only reach
+ * it through a proxy. Dev and preview both forward `/eshoe-api` (the JSON API,
+ * used by `src/lib/eshoeApi.ts`) and `/eshoe-web` (the public pages, used by
+ * `src/lib/eshoeWeb.ts`) here. A static build needs the same paths proxied by
+ * whatever serves it, or the two `VITE_ESHOE_*_BASE` variables pointed at a
+ * host that does.
+ */
+const eshoeProxy = {
+  "/eshoe-api": {
+    target: "https://nhpa-eshoe.com/api",
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/eshoe-api/, ""),
+  },
+  // The public site, used for read-only scores. Polling this cannot touch a
+  // game, unlike the JSON API's `GameStart`.
+  "/eshoe-web": {
+    target: "https://www.nhpa-eshoe.com",
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/eshoe-web/, ""),
+  },
+};
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), vlyPlugin(), tailwindcss()],
@@ -91,8 +114,10 @@ export default defineConfig({
       '@vly-ai/integrations',
     ],
   },
+  preview: { proxy: eshoeProxy },
   // Performance hints
   server: { allowedHosts: true,
+    proxy: eshoeProxy,
     // Bind to all interfaces so the browser runtime's server-ready event fires.
     host: true,
     port: 5173,

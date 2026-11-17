@@ -14,6 +14,7 @@ const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Scoreboard = lazy(() => import("./pages/Scoreboard.tsx"));
 const Courts = lazy(() => import("./pages/Courts.tsx"));
+const Board = lazy(() => import("./pages/Board.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 // Simple loading fallback for route transitions
@@ -81,7 +82,13 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
+/**
+ * The client throws when the deployment URL is missing, which would blank the
+ * whole app. Screens that never touch Convex (the court board) still have to
+ * render, so the client is only built when the variable is actually set.
+ */
+const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
+const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 
 
@@ -109,13 +116,29 @@ function RouteSyncer() {
 }
 
 
+/**
+ * Convex is optional for screens that never touch it — the court board renders
+ * purely from props — and the provider demands a real client, so swap it out
+ * entirely rather than handing it a null.
+ */
+function WithOptionalConvex({
+  client,
+  children,
+}: {
+  client: ConvexReactClient | null;
+  children: React.ReactNode;
+}) {
+  if (!client) return <>{children}</>;
+  return <ConvexAuthProvider client={client}>{children}</ConvexAuthProvider>;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <RootErrorBoundary>
       <ToolbarErrorBoundary>
         <VlyToolbar />
       </ToolbarErrorBoundary>
-      <ConvexAuthProvider client={convex}>
+      <WithOptionalConvex client={convex}>
         <BrowserRouter>
           <RouteSyncer />
           <Suspense fallback={<RouteLoading />}>
@@ -123,6 +146,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/" element={<Landing />} />
               <Route path="/scoreboard" element={<Scoreboard />} />
               <Route path="/courts" element={<Courts />} />
+              <Route path="/board" element={<Board />} />
               <Route
                 path="/auth"
                 element={<AuthPage redirectAfterAuth="/dashboard" />}
@@ -140,7 +164,7 @@ createRoot(document.getElementById("root")!).render(
           </Suspense>
         </BrowserRouter>
         <Toaster />
-      </ConvexAuthProvider>
+      </WithOptionalConvex>
     </RootErrorBoundary>
   </StrictMode>,
 );

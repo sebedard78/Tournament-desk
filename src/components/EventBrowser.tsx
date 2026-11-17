@@ -76,7 +76,12 @@ export function EventBrowser({
           ...page,
           query,
           error: false,
-          events: [...previous.events, ...page.events.filter((event) => !seen.has(event.id))],
+          events: [
+            ...previous.events,
+            // Annotated because `useAction` is typed against the generated API,
+            // which this workspace does not have; the handler returns EventPage.
+            ...page.events.filter((event: EventSummary) => !seen.has(event.id)),
+          ],
         };
       });
     } catch {
