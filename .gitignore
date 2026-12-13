@@ -4,6 +4,7 @@ node_modules
 dist
 src/convex/_generated
 /freebuff-sites-build/
+/league-desk/freebuff-sites-build/
 # Local check output and HSMaster installers: reference only, not part of the build.
 preview-*.png
 preview-*.pdf
