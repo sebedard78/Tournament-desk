@@ -6,7 +6,7 @@
  * `vite.config.ts`); this module supplies the same two paths wherever the app
  * is actually served:
  *
- *   /eshoe-api/*  ->  https://nhpa-eshoe.com/api/*
+ *   /eshoe-api/*  ->  https://www.nhpa-eshoe.com/api/*
  *   /eshoe-web/*  ->  https://www.nhpa-eshoe.com/*
  *
  * Deliberately runtime-agnostic — plain `Request`/`Response`/`fetch`, no Deno,
@@ -16,8 +16,13 @@
  * It returns `null` for any path it does not own, so the caller can fall
  * through to static assets.
  */
+/**
+ * Both targets use the `www` host: the bare host answers with a certificate for
+ * its CDN (`*.sucuri.net`), which a runtime's TLS check refuses, so a proxy that
+ * verified certificates could not reach it.
+ */
 const UPSTREAMS: Record<string, string> = {
-  "/eshoe-api": "https://nhpa-eshoe.com/api",
+  "/eshoe-api": "https://www.nhpa-eshoe.com/api",
   "/eshoe-web": "https://www.nhpa-eshoe.com",
 };
 

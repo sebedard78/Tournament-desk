@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:site": "tsc -b && vite build && mkdir -p freebuff-sites-build && esbuild worker/index.ts --bundle --format=esm --platform=neutral --target=es2022 --outfile=freebuff-sites-build/worker.js && cp deploy/site.json freebuff-sites-build/site.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "preview": "vite preview"

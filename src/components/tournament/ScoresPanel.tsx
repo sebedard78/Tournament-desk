@@ -1,0 +1,265 @@
+import { useMemo } from "react";
+import { AlertTriangle, CheckCheck } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  MAX_POINTS,
+  gameProblems,
+  gameShoes,
+  scoredGames,
+  type Game,
+  type TournamentClass,
+} from "@/lib/tournament";
+
+/** Turn a typed value into a score, or null when the box is empty. */
+function readScore(raw: string): number | null {
+  if (raw.trim() === "") return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return null;
+  return Math.max(0, Math.floor(value));
+}
+
+/**
+ * Score entry, one row per game.
+ *
+ * The two numbers the paper sheet carries are all a game needs: points and
+ * ringers for each side. The checker is HSMaster's idea — an impossible sheet
+ * (over 50 points, more ringers than shoes) is named before it is signed off.
+ *
+ * Shoes sit on the game, not on a side. The class setting fills the box in; a
+ * class with no shoe limit leaves it open, so the game records what was pitched.
+ */
+export function ScoresPanel({
+  klass,
+  onChange,
+}: {
+  klass: TournamentClass;
+  onChange: (next: TournamentClass) => void;
+}) {
+  const names = useMemo(
+    () => new Map(klass.entrants.map((entrant) => [entrant.id, entrant.name])),
+    [klass.entrants],
+  );
+
+  const setScore = (gameId: string, field: keyof Game, raw: string) => {
+    onChange({
+      ...klass,
+      games: klass.games.map((game) =>
+        game.id === gameId ? { ...game, [field]: readScore(raw) } : game,
+      ),
+    });
+  };
+
+  const setShoes = (gameId: string, raw: string) => {
+    const value = readScore(raw);
+    onChange({
+      ...klass,
+      games: klass.games.map((game) =>
+        game.id === gameId
+          ? { ...game, shoes: value && value > 0 ? value : null }
+          : game,
+      ),
+    });
+  };
+
+  const setApproved = (gameId: string, approved: boolean) => {
+    onChange({
+      ...klass,
+      games: klass.games.map((game) =>
+        game.id === gameId ? { ...game, approved } : game,
+      ),
+    });
+  };
+
+  const problems = klass.games
+    .map((game) => ({
+      game,
+      problems: gameProblems(game, gameShoes(game, klass)),
+    }))
+    .filter((entry) => entry.problems.length > 0);
+
+  if (klass.games.length === 0) {
+    return (
+      <div className="border border-dashed border-border/70 px-5 py-10 text-center">
+        <p className="text-sm text-muted-foreground">
+          No draw yet, so there is nothing to score. Build the draw first.
+        </p>
+      </div>
+    );
+  }
+
+  const scored = scoredGames(klass);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-base font-medium tracking-tight">Scores</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {scored} of {klass.games.length} games scored.{" "}
+            {klass.shoes === null
+              ? "No shoe limit: write in the shoes each game pitched."
+              : `${klass.shoes} shoes a game.`}{" "}
+            {MAX_POINTS} points to win.
+          </p>
+        </div>
+        {scored === klass.games.length ? (
+          <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.16em] text-live">
+            <CheckCheck className="size-3.5" />
+            Every game scored
+          </span>
+        ) : null}
+      </div>
+
+      {problems.length > 0 ? (
+        <div className="border border-destructive/40 bg-destructive/5 p-3">
+          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-destructive">
+            <AlertTriangle className="size-3.5" />
+            Check these sheets
+          </p>
+          <ul className="mt-1.5 space-y-1 text-[13px] text-destructive">
+            {problems.slice(0, 6).map((entry) => (
+              <li key={entry.game.id}>
+                Game {entry.game.round}, court {entry.game.court}:{" "}
+                {entry.problems.join("; ")}
+              </li>
+            ))}
+            {problems.length > 6 ? (
+              <li>…and {problems.length - 6} more.</li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="overflow-x-auto border border-border/70">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-14">Game</TableHead>
+              <TableHead className="w-14">Court</TableHead>
+              <TableHead className="w-20">Shoes</TableHead>
+              <TableHead>Player</TableHead>
+              <TableHead className="w-20">Points</TableHead>
+              <TableHead className="w-20">Ringers</TableHead>
+              <TableHead>Opponent</TableHead>
+              <TableHead className="w-20">Points</TableHead>
+              <TableHead className="w-20">Ringers</TableHead>
+              <TableHead className="w-16">Final</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {klass.games.map((game) => (
+              <TableRow key={game.id}>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {game.round}
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {game.court}
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    inputMode="numeric"
+                    placeholder="—"
+                    value={game.shoes ?? klass.shoes ?? ""}
+                    onChange={(event) => setShoes(game.id, event.target.value)}
+                    className="h-8 w-16 tabular-nums"
+                    aria-label={`Game ${game.round} shoes pitched`}
+                  />
+                </TableCell>
+                <TableCell className="text-sm font-medium">
+                  {names.get(game.p1Id) ?? "Removed player"}
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={MAX_POINTS}
+                    inputMode="numeric"
+                    value={game.p1Points ?? ""}
+                    onChange={(event) =>
+                      setScore(game.id, "p1Points", event.target.value)
+                    }
+                    className="h-8 w-16 tabular-nums"
+                    aria-label="First player points"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={game.p1Ringers ?? ""}
+                    max={gameShoes(game, klass) ?? undefined}
+                    onChange={(event) =>
+                      setScore(game.id, "p1Ringers", event.target.value)
+                    }
+                    className="h-8 w-16 tabular-nums"
+                    aria-label="First player ringers"
+                  />
+                </TableCell>
+                <TableCell className="text-sm font-medium">
+                  {names.get(game.p2Id) ?? "Removed player"}
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={MAX_POINTS}
+                    inputMode="numeric"
+                    value={game.p2Points ?? ""}
+                    onChange={(event) =>
+                      setScore(game.id, "p2Points", event.target.value)
+                    }
+                    className="h-8 w-16 tabular-nums"
+                    aria-label="Second player points"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={game.p2Ringers ?? ""}
+                    max={gameShoes(game, klass) ?? undefined}
+                    onChange={(event) =>
+                      setScore(game.id, "p2Ringers", event.target.value)
+                    }
+                    className="h-8 w-16 tabular-nums"
+                    aria-label="Second player ringers"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Checkbox
+                    checked={game.approved}
+                    onCheckedChange={(checked) =>
+                      setApproved(game.id, checked === true)
+                    }
+                    aria-label={`Game ${game.round} signed off`}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <p className="text-[11px] leading-5 text-muted-foreground">
+        A score counts in the standings as soon as both players have points and
+        ringers. Final only marks the sheet as signed off. A shoes box left
+        empty on a class with no limit leaves that game out of ringer
+        percentage, because the shoes pitched are unknown.
+      </p>
+    </div>
+  );
+}

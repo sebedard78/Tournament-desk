@@ -6,7 +6,9 @@ import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier/flat";
 
 export default tseslint.config(
-  { ignores: ["dist"] },
+  // The desk is the app here. `ringer`, `isolate` and `hsmaster` are reference
+  // copies kept beside it, not part of this build.
+  { ignores: ["dist", "ringer", "isolate", "hsmaster"] },
   {
     extends: [
       js.configs.recommended,

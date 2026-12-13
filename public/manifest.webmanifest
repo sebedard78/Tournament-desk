@@ -1,11 +1,11 @@
 {
-  "name": "freebuff.com application",
-  "short_name": "freebuff.com",
-  "description": "freebuff.com application",
-  "start_url": "/",
+  "name": "Tournament Desk · NHPA",
+  "short_name": "Tournament Desk",
+  "description": "NHPA tournament desk. Classes, round robin, scores and standings, with the players read from eShoe.",
+  "start_url": "/tournaments",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#000000",
+  "background_color": "#eef2f7",
+  "theme_color": "#2563eb",
   "icons": [
     {
       "src": "/logo.svg",

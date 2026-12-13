@@ -1,0 +1,712 @@
+/**
+ * Read a tournament back from eShoe.
+ *
+ * eShoe has no route that returns a tournament as JSON. Three public reads
+ * together carry it: the event page prints the name, sanction number, begin
+ * date and director, `EventClasses` lists every class with its shoe limit, and
+ * the posted draw holds the entrants and their games — each game names both
+ * players, their entering averages and the score eShoe has for it.
+ *
+ * The posting token does not help here. eShoe uses it to accept results
+ * (`TestConnection` checks it, `eventresults` needs it); no route hands out the
+ * entry list, so players and games have to come out of the draw.
+ *
+ * One thing eShoe does not print is the city and state.
+ */
+import {
+  MAX_POINTS,
+  emptyClass,
+  newId,
+  type Tournament,
+  type TournamentClass,
+} from "@/lib/tournament";
+import type { EshoeClassDetail, EshoeEventPlayer } from "@/lib/eshoeClasses";
+
+/**
+ * The desk's tie-break rules, by eShoe's eight fixed orders.
+ *
+ * eShoe has one order the desk cannot express in a single rule, so the closest
+ * one is chosen. Used when a class is read back from eShoe.
+ */
+const RANK_BY_TIE_BREAK: Record<number, string> = {
+  1: "ringer-h2h",
+  2: "ringer-h2h",
+  3: "h2h-ringer",
+  4: "h2h-overavg",
+  5: "overavg-h2h",
+  6: "overavg-ringer",
+  7: "points-h2h",
+  8: "overavg-h2h",
+};
+
+/** What a signed-in read adds to a pull: the full class setup and divisions. */
+export type PulledSigned = {
+  details: EshoeClassDetail[];
+  players: EshoeEventPlayer[];
+};
+
+const DEFAULT_API = "/eshoe-api";
+const DEFAULT_WEB = "/eshoe-web";
+const TIMEOUT_MS = 15_000;
+
+const API = (import.meta.env.VITE_ESHOE_API_BASE || DEFAULT_API).replace(
+  /\/+$/,
+  "",
+);
+const WEB = (import.meta.env.VITE_ESHOE_WEB_BASE || DEFAULT_WEB).replace(
+  /\/+$/,
+  "",
+);
+
+/** One entrant as the posted draw names them. */
+export type PulledPlayer = {
+  playerId: number;
+  name: string;
+  /** Entering ringer percentage eShoe holds for this event. */
+  entryPct: number;
+};
+
+/** One game of the draw, with its score when eShoe has one. */
+export type PulledGame = {
+  /** eShoe's game number, which is the desk's round. */
+  game: number;
+  court: number;
+  p1PlayerId: number;
+  p2PlayerId: number;
+  p1Points: number | null;
+  p1Ringers: number | null;
+  p2Points: number | null;
+  p2Ringers: number | null;
+  /** Shoes pitched, or null when neither side has pitched one yet. */
+  shoes: number | null;
+  approved: boolean;
+};
+
+/** One class as eShoe has it set up. */
+export type PulledClass = {
+  /** eShoe's own id for the class, when the list gave one. */
+  eventClassId?: number;
+  /** Short code the class is played under: "A", "B", "30 FT". */
+  code: string;
+  /** The longer name eShoe keeps beside the code. */
+  description: string;
+  /** Shoes per game, or null when eShoe sets no limit. */
+  shoes: number | null;
+  /** 1 when the game ends on shoes, 2 when it ends on points. */
+  gameEnd: number;
+  /** Everyone the posted draw puts in this class, highest average first. */
+  players: PulledPlayer[];
+  /** Every game of the draw, played or not, in eShoe's order. */
+  games: PulledGame[];
+};
+
+/** Everything eShoe holds for one event. */
+export type PulledSetup = {
+  eventId: string;
+  name: string;
+  /** eShoe's event number, which is the NHPA sanction number. */
+  sanctionId: string;
+  /** `YYYY-MM-DD`, or empty when eShoe has no begin date. */
+  date: string;
+  director: string;
+  classes: PulledClass[];
+};
+
+type WireClass = {
+  eventClassId?: number;
+  classCode?: string | null;
+  classDescription?: string | null;
+  endAtShoesPoints?: number | null;
+  gameEndFormat?: number | null;
+};
+
+type WireGame = { gameId?: number; gameGUID?: string };
+
+type WireFrame = { frameId?: number };
+
+type WirePair = {
+  game?: number;
+  court?: string | null;
+  approved?: boolean;
+  p1PlayerId?: number;
+  p1FullName?: string | null;
+  p1EntryAvg?: number | null;
+  p1Shoes?: number | null;
+  p1Ringers?: number | null;
+  p1Points?: number | null;
+  p2PlayerId?: number;
+  p2FullName?: string | null;
+  p2EntryAvg?: number | null;
+  p2Shoes?: number | null;
+  p2Ringers?: number | null;
+  p2Points?: number | null;
+  frames?: WireFrame[] | null;
+};
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+/** Strip tags, decode entities and collapse the whitespace the page indents. */
+function text(html: string): string {
+  return decodeEntities(html.replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapePattern(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * One row of the event page's table, which is written as
+ * `<th scope="row">Label</th><td>value</td>`. The label's words can be split
+ * across lines, so whitespace between them is allowed.
+ */
+function field(html: string, label: string): string {
+  const words = label.split(/\s+/).map(escapePattern).join("\\s+");
+  const pattern = new RegExp(
+    `<th[^>]*>\\s*${words}\\s*<\\/th>\\s*<td[^>]*>([\\s\\S]*?)<\\/td>`,
+    "i",
+  );
+  const found = pattern.exec(html);
+  return found ? text(found[1]) : "";
+}
+
+/** `11/17/2026` on the page, `2026-11-17` in the book. */
+function isoDate(value: string): string {
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
+  if (us) {
+    const [, month, day, year] = us;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+}
+
+/** The parts of a setup that the event page prints. */
+export function parseEventPage(html: string): Omit<
+  PulledSetup,
+  "eventId" | "classes"
+> {
+  const name =
+    /<h4>\s*Event:\s*<span[^>]*>([\s\S]*?)<\/span>/i.exec(html)?.[1] ?? "";
+  return {
+    name: text(name),
+    sanctionId: field(html, "Event Number"),
+    date: isoDate(field(html, "Begin Date")),
+    director: field(html, "Director"),
+  };
+}
+
+/** A short, plain message for a failed read. */
+function readError(status: number, eventId: string): string {
+  if (status === 404 || status === 500) {
+    return `eShoe does not have an event ${eventId}.`;
+  }
+  return `eShoe answered ${status} for event ${eventId}.`;
+}
+
+async function read(
+  url: string,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; status: number; body: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const forwardAbort = () => controller.abort();
+  signal?.addEventListener("abort", forwardAbort);
+
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "text/html,application/json" },
+    });
+    return {
+      ok: response.ok,
+      status: response.status,
+      body: await response.text(),
+    };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      if (signal?.aborted) throw error;
+      throw new Error(`eShoe did not answer within ${TIMEOUT_MS / 1000}s`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forwardAbort);
+  }
+}
+
+function parseJson<T>(body: string): T | null {
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Run at most `limit` calls at a time, keeping the results in order. */
+async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  call: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await call(items[index], index);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  return results;
+}
+
+/** How many games are read at once. eShoe's edge drops requests that pile up. */
+const GAME_CALLS = 6;
+
+/** Whether a game has anything on it yet, so its score should come across. */
+function hasResult(pair: WirePair): boolean {
+  if (pair.approved) return true;
+  if ((pair.frames ?? []).length > 0) return true;
+  return [pair.p1Points, pair.p2Points, pair.p1Ringers, pair.p2Ringers].some(
+    (value) => typeof value === "number" && value > 0,
+  );
+}
+
+function toGame(pair: WirePair, p1: number, p2: number): PulledGame {
+  const played = hasResult(pair);
+  const shoes = Math.max(
+    typeof pair.p1Shoes === "number" ? pair.p1Shoes : 0,
+    typeof pair.p2Shoes === "number" ? pair.p2Shoes : 0,
+  );
+
+  return {
+    game: typeof pair.game === "number" ? pair.game : 0,
+    court: Number.parseInt(String(pair.court ?? ""), 10) || 0,
+    p1PlayerId: p1,
+    p2PlayerId: p2,
+    p1Points: played && typeof pair.p1Points === "number" ? pair.p1Points : null,
+    p1Ringers:
+      played && typeof pair.p1Ringers === "number" ? pair.p1Ringers : null,
+    p2Points: played && typeof pair.p2Points === "number" ? pair.p2Points : null,
+    p2Ringers:
+      played && typeof pair.p2Ringers === "number" ? pair.p2Ringers : null,
+    shoes: shoes > 0 ? shoes : null,
+    approved: Boolean(pair.approved),
+  };
+}
+
+/**
+ * Everyone and every game the posted draw puts in one class.
+ *
+ * eShoe has no entries route, so the class is collected from the games: the
+ * class lists its courts, each court lists its games, and each game names both
+ * players, their entering averages and the score so far. A game that cannot be
+ * read is skipped rather than failing the class, and a player seen twice is
+ * kept once.
+ *
+ * This reads games (`GameStart`), which returns a game without changing it. A
+ * class with no draw yet comes back empty: eShoe has nowhere to list entries
+ * before the games are made.
+ */
+async function classContent(
+  classId: number,
+  signal?: AbortSignal,
+): Promise<{ players: PulledPlayer[]; games: PulledGame[] }> {
+  const courtsAnswer = await read(`${API}/EventClassCourts/${classId}`, signal);
+  if (!courtsAnswer.ok) return { players: [], games: [] };
+  const courts = parseJson<number[]>(courtsAnswer.body) ?? [];
+
+  const gameLists = await mapLimit(courts, 3, (court) =>
+    read(`${API}/EventCourtGames/${classId}/${court}`, signal),
+  );
+
+  const listed = gameLists.flatMap((answer) =>
+    answer.ok ? (parseJson<WireGame[]>(answer.body) ?? []) : [],
+  );
+
+  // A game can be listed on more than one court while it is being moved.
+  const seen = new Set<number>();
+  const playable = listed.filter(
+    (game): game is { gameId: number; gameGUID: string } => {
+      if (typeof game.gameId !== "number" || typeof game.gameGUID !== "string") {
+        return false;
+      }
+      if (seen.has(game.gameId)) return false;
+      seen.add(game.gameId);
+      return true;
+    },
+  );
+
+  const answers = await mapLimit(playable, GAME_CALLS, (game) =>
+    read(`${API}/GameStart/${game.gameId}/${game.gameGUID}`, signal),
+  );
+
+  const byPlayer = new Map<number, PulledPlayer>();
+  const games: PulledGame[] = [];
+
+  for (const answer of answers) {
+    if (!answer.ok) continue;
+    const pair = parseJson<WirePair>(answer.body);
+    if (!pair) continue;
+
+    const sides: Array<
+      [number | undefined, string | null | undefined, number | null | undefined]
+    > = [
+      [pair.p1PlayerId, pair.p1FullName, pair.p1EntryAvg],
+      [pair.p2PlayerId, pair.p2FullName, pair.p2EntryAvg],
+    ];
+
+    for (const [playerId, fullName, entryAvg] of sides) {
+      const name = (fullName ?? "").trim();
+      if (typeof playerId !== "number" || !name) continue;
+      const player: PulledPlayer = {
+        playerId,
+        name,
+        entryPct:
+          typeof entryAvg === "number" ? Math.round(entryAvg * 100) / 100 : 0,
+      };
+      const known = byPlayer.get(playerId);
+      if (!known || player.entryPct > known.entryPct) {
+        byPlayer.set(playerId, player);
+      }
+    }
+
+    if (typeof pair.p1PlayerId === "number" && typeof pair.p2PlayerId === "number") {
+      games.push(toGame(pair, pair.p1PlayerId, pair.p2PlayerId));
+    }
+  }
+
+  return {
+    players: [...byPlayer.values()].sort(
+      (a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name),
+    ),
+    games: games.sort((a, b) => a.game - b.game || a.court - b.court),
+  };
+}
+
+/**
+ * Read one event from eShoe: its setup, its classes, its players and its games.
+ *
+ * Every read is public and changes nothing. The classes are read even when the
+ * page fails, so an event that is set up but has no page yet is not lost; only
+ * an event eShoe has never heard of throws.
+ */
+export async function pullSetup(
+  eventId: string,
+  signal?: AbortSignal,
+): Promise<PulledSetup> {
+  const id = eventId.trim();
+  if (!/^\d{3,}$/.test(id)) {
+    throw new Error("An eShoe event id is a number, for example 4826006.");
+  }
+
+  const [page, classes] = await Promise.all([
+    read(`${WEB}/Home/EventSearch/Event/${id}`, signal),
+    read(`${API}/EventClasses/${id}`, signal),
+  ]);
+
+  if (!page.ok && !classes.ok) throw new Error(readError(page.status, id));
+  if (!page.ok && classes.body.trim() === "[]") {
+    throw new Error(readError(page.status, id));
+  }
+
+  const details = page.ok
+    ? parseEventPage(page.body)
+    : { name: "", sanctionId: "", date: "", director: "" };
+
+  let wire: WireClass[] = [];
+  try {
+    const parsed = JSON.parse(classes.body) as unknown;
+    if (Array.isArray(parsed)) wire = parsed as WireClass[];
+  } catch {
+    // A body that is not JSON means eShoe has nothing to list.
+  }
+
+  const pulledClasses: PulledClass[] = await mapLimit(
+    wire,
+    3,
+    async (entry, index) => {
+      const code = (entry.classCode ?? "").trim() || `Class ${index + 1}`;
+      const shoes =
+        typeof entry.endAtShoesPoints === "number" && entry.endAtShoesPoints > 0
+          ? entry.endAtShoesPoints
+          : null;
+      const content =
+        typeof entry.eventClassId === "number"
+          ? await classContent(entry.eventClassId, signal).catch(() => ({
+              players: [],
+              games: [],
+            }))
+          : { players: [], games: [] };
+      return {
+        eventClassId:
+          typeof entry.eventClassId === "number" ? entry.eventClassId : undefined,
+        code,
+        description: (entry.classDescription ?? "").trim() || code,
+        shoes,
+        gameEnd: entry.gameEndFormat === 2 ? 2 : 1,
+        ...content,
+      };
+    },
+  );
+
+  if (!details.name && pulledClasses.length === 0) {
+    throw new Error(`eShoe has nothing set up for event ${id}.`);
+  }
+
+  return { eventId: id, ...details, classes: pulledClasses };
+}
+
+/**
+ * Build eShoe's copy of the tournament.
+ *
+ * eShoe is the record of what has happened, so this is a replacement and not a
+ * merge: the classes, the players and every game come across as eShoe has them,
+ * with the scores it has already accepted. The waiting list is emptied because
+ * a pulled event has no such list — everyone is in a class.
+ *
+ * Fields eShoe left blank keep what the book already had.
+ */
+/** What a score-only refresh changed. */
+export type ScoreMerge = {
+  /** Classes found in both places. */
+  classes: number;
+  /** Games whose score, shoes or final mark changed. */
+  updated: number;
+  /** Games eShoe has that the book did not, added with their score. */
+  added: number;
+  /** Games skipped because a player in them is not in the book. */
+  skipped: number;
+};
+
+/**
+ * Bring only the scores over from eShoe.
+ *
+ * Once the tournament is under way the roster is fixed: the players, their
+ * divisions, their paid marks and the class settings all stay as the director
+ * has them here. A game still counts only when eShoe has both players' points,
+ * so a local score that has not been sent is never blanked, and a game that is
+ * not in the book yet is added with the score eShoe has for it.
+ */
+export function mergePulledScores(
+  tournament: Tournament,
+  pulled: PulledSetup,
+): { tournament: Tournament; merged: ScoreMerge } {
+  const merged: ScoreMerge = { classes: 0, updated: 0, added: 0, skipped: 0 };
+
+  const classes: TournamentClass[] = tournament.classes.map((klass) => {
+    const source = pulled.classes.find(
+      (entry) => entry.code.trim().toUpperCase() === klass.name.trim().toUpperCase(),
+    );
+    if (!source) return klass;
+    merged.classes += 1;
+
+    const entrantByPlayer = new Map<number, string>();
+    for (const entrant of klass.entrants) {
+      if (typeof entrant.playerId === "number") {
+        entrantByPlayer.set(entrant.playerId, entrant.id);
+      }
+    }
+
+    const pairKey = (a: string, b: string) => [a, b].sort().join("|");
+    const byPair = new Map<string, number>();
+    klass.games.forEach((game, index) => {
+      byPair.set(pairKey(game.p1Id, game.p2Id), index);
+    });
+
+    const games = [...klass.games];
+
+    for (const game of source.games) {
+      const first = entrantByPlayer.get(game.p1PlayerId);
+      const second = entrantByPlayer.get(game.p2PlayerId);
+      if (!first || !second) {
+        merged.skipped += 1;
+        continue;
+      }
+
+      const index = byPair.get(pairKey(first, second));
+      if (index === undefined) {
+        games.push({
+          id: newId(),
+          round: game.game,
+          court: game.court,
+          p1Id: first,
+          p2Id: second,
+          p1Points: game.p1Points,
+          p1Ringers: game.p1Ringers,
+          p2Points: game.p2Points,
+          p2Ringers: game.p2Ringers,
+          shoes: game.shoes,
+          approved: game.approved,
+        });
+        byPair.set(pairKey(first, second), games.length - 1);
+        merged.added += 1;
+        continue;
+      }
+
+      const current = games[index];
+      const sameWay = current.p1Id === first;
+      const next = { ...current };
+      let changed = false;
+
+      // Both points from eShoe mean the game is over there; one side only is a
+      // machine mid-game, which the director can leave running.
+      if (game.p1Points !== null && game.p2Points !== null) {
+        const p1Points = sameWay ? game.p1Points : game.p2Points;
+        const p2Points = sameWay ? game.p2Points : game.p1Points;
+        const p1Ringers = sameWay ? game.p1Ringers : game.p2Ringers;
+        const p2Ringers = sameWay ? game.p2Ringers : game.p1Ringers;
+        if (
+          next.p1Points !== p1Points ||
+          next.p2Points !== p2Points ||
+          next.p1Ringers !== p1Ringers ||
+          next.p2Ringers !== p2Ringers
+        ) {
+          next.p1Points = p1Points;
+          next.p1Ringers = p1Ringers;
+          next.p2Points = p2Points;
+          next.p2Ringers = p2Ringers;
+          changed = true;
+        }
+      }
+
+      if (game.shoes !== null && next.shoes !== game.shoes) {
+        next.shoes = game.shoes;
+        changed = true;
+      }
+
+      if (game.approved && !next.approved) {
+        next.approved = true;
+        changed = true;
+      }
+
+      if (changed) {
+        games[index] = next;
+        merged.updated += 1;
+      }
+    }
+
+    return { ...klass, games };
+  });
+
+  return { tournament: { ...tournament, classes }, merged };
+}
+
+export function withPulledSetup(
+  tournament: Tournament,
+  pulled: PulledSetup,
+  signed?: PulledSigned,
+): Tournament {
+  const divisionOf = new Map<number, string>();
+  for (const player of signed?.players ?? []) {
+    const card = Number(player.card);
+    if (Number.isFinite(card) && player.division) {
+      divisionOf.set(card, player.division);
+    }
+  }
+
+  const pulledClasses: TournamentClass[] = pulled.classes.map((entry) => {
+    const upper = entry.code.trim().toUpperCase();
+    const detail =
+      signed?.details.find((one) => one.eventClassId === entry.eventClassId) ??
+      signed?.details.find((one) => one.code.trim().toUpperCase() === upper);
+
+    // The class form has everything; the public list is the fallback.
+    const gameEnd = detail ? detail.gameEnd : entry.gameEnd;
+    const endAt = detail ? detail.endAt : entry.shoes;
+    const klass: TournamentClass = {
+      ...emptyClass(entry.code),
+      className:
+        detail?.name && detail.name !== detail.code
+          ? detail.name
+          : entry.description && entry.description !== entry.code
+            ? entry.description
+            : undefined,
+      timeOfPlay: detail?.timeOfPlay
+        ? detail.timeOfPlay.slice(11, 16)
+        : undefined,
+      playDate: detail?.timeOfPlay ? detail.timeOfPlay.slice(0, 10) : undefined,
+      pairing: detail?.pairing,
+      courts: detail?.courts || undefined,
+      division: detail?.division,
+      rankMethod: detail
+        ? (RANK_BY_TIE_BREAK[detail.tieBreaker] ?? emptyClass(entry.code).rankMethod)
+        : emptyClass(entry.code).rankMethod,
+      handicapPct: detail?.handicapPct ?? 0,
+      // A class that ends on points has no shoe limit, and its figure is the
+      // points a game ends at.
+      shoes: gameEnd === 2 ? null : endAt,
+      endAtPoints: gameEnd === 2 ? (endAt ?? MAX_POINTS) : undefined,
+    };
+
+    const entrants = entry.players.map((player, index) => ({
+      id: newId(),
+      playerId: player.playerId,
+      name: player.name,
+      division: divisionOf.get(player.playerId) ?? "",
+      entryPct: player.entryPct,
+      seed: index + 1,
+      paid: false,
+    }));
+
+    const byPlayer = new Map(
+      entrants.map((entrant) => [entrant.playerId, entrant.id]),
+    );
+    const seen = new Set<string>();
+
+    const games = entry.games.flatMap((game) => {
+      const p1Id = byPlayer.get(game.p1PlayerId);
+      const p2Id = byPlayer.get(game.p2PlayerId);
+      if (!p1Id || !p2Id) return [];
+
+      const key = `${game.game}-${p1Id}-${p2Id}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+
+      return [
+        {
+          id: newId(),
+          round: game.game,
+          court: game.court,
+          p1Id,
+          p2Id,
+          p1Points: game.p1Points,
+          p1Ringers: game.p1Ringers,
+          p2Points: game.p2Points,
+          p2Ringers: game.p2Ringers,
+          shoes: game.shoes,
+          approved: game.approved,
+        },
+      ];
+    });
+
+    return { ...klass, entrants, games };
+  });
+
+  return {
+    ...tournament,
+    name: pulled.name || tournament.name,
+    sanctionId: pulled.sanctionId || tournament.sanctionId,
+    date: pulled.date || tournament.date,
+    director: pulled.director || tournament.director,
+    eshoeEventId: pulled.eventId,
+    entries: [],
+    classes:
+      pulledClasses.length > 0 ? pulledClasses : tournament.classes,
+  };
+}

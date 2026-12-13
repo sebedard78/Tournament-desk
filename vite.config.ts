@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
+import { eshoeSessionPlugin } from "./eshoe-session";
 
 /**
  * eShoe sends no `Access-Control-Allow-Origin`, so the browser can only reach
@@ -13,8 +14,11 @@ import { defineConfig } from "vite";
  * host that does.
  */
 const eshoeProxy = {
+  // The bare host presents a certificate for its CDN (`*.sucuri.net`), which
+  // Node's TLS check refuses; the `www` host serves the same API with a valid
+  // certificate for the site.
   "/eshoe-api": {
-    target: "https://nhpa-eshoe.com/api",
+    target: "https://www.nhpa-eshoe.com/api",
     changeOrigin: true,
     rewrite: (path: string) => path.replace(/^\/eshoe-api/, ""),
   },
@@ -29,7 +33,7 @@ const eshoeProxy = {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), vlyPlugin(), tailwindcss()],
+  plugins: [react(), vlyPlugin(), tailwindcss(), eshoeSessionPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -49,7 +53,6 @@ export default defineConfig({
         manualChunks: {
           // Vendor chunks for large libraries
           'react-vendor': ['react', 'react-dom', 'react-router'],
-          'convex-vendor': ['convex'],
           // Large UI library chunks
           'radix-ui': [
             '@radix-ui/react-accordion',
@@ -106,7 +109,6 @@ export default defineConfig({
       'react-dom',
       'react-dom/client',
       'react-router',
-      '@convex-dev/auth/react',
       'framer-motion',
       // vlyPlugin() injects this import at serve time, so the dep scanner
       // never sees it. Without it here the first page load discovers it,

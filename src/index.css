@@ -124,6 +124,50 @@
   --live: oklch(0.77 0.15 155);
 }
 
+/* The tournament desk wears Ringer's scorekeeper colours: a slate page, white
+   panels, slate rules and one blue accent. The desk pages set `data-desk` on
+   <html>, which beats the night theme above, so the desk looks the same at any
+   hour and dialogs and menus, rendered outside the page, wear it too. */
+html[data-desk] {
+  color-scheme: light;
+  --background: oklch(0.955 0.008 247.9); /* #eef2f7 */
+  --foreground: oklch(0.208 0.042 265.755); /* #0f172a */
+  --card: oklch(1 0 0); /* #ffffff */
+  --card-foreground: oklch(0.208 0.042 265.755);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.208 0.042 265.755);
+  --primary: oklch(0.546 0.245 262.881); /* #2563eb */
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.968 0.007 247.896); /* #f1f5f9 */
+  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.554 0.046 257.417); /* #64748b */
+  --accent: oklch(0.94 0.028 256); /* #e4edfd */
+  --accent-foreground: oklch(0.546 0.245 262.881);
+  --destructive: oklch(0.505 0.213 27.518); /* #b91c1c */
+  --border: oklch(0.869 0.022 252.894); /* #cbd5e1 */
+  --input: oklch(0.869 0.022 252.894);
+  --ring: oklch(0.546 0.245 262.881);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.208 0.042 265.755);
+  --sidebar-primary: oklch(0.546 0.245 262.881);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.968 0.007 247.896);
+  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
+  --sidebar-border: oklch(0.869 0.022 252.894);
+  --sidebar-ring: oklch(0.546 0.245 262.881);
+
+  /* The accent and the "live" mark, as Ringer draws them. */
+  --warm: oklch(0.546 0.245 262.881);
+  --live: oklch(0.508 0.118 165.612); /* #047857 */
+}
+
+/* Ringer's tables are white sheets ruled in slate, not a grid drawn on the
+   page, so every desk table gets the panel colour behind it. */
+html[data-desk] table {
+  background: var(--card);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -143,6 +187,71 @@
     cursor: pointer;
   }
 }
+
+/* Printing.
+
+   The desk prints one sheet at a time: the screen goes away, the sheet takes
+   the page, and everything is black on white because paper has no slate
+   panels. A card never splits across two sheets. */
+.desk-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  html[data-desk] table {
+    background: #fff;
+  }
+
+  .desk-screen {
+    display: none !important;
+  }
+
+  .desk-print {
+    display: block !important;
+  }
+
+  .desk-print * {
+    color: #000 !important;
+    border-color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* HSMaster puts two round robin cards on a page for the director to cut
+     apart. Four landscape cards fit a page, and a card never splits. */
+
+  .card-page {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 4mm;
+    height: 188mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .card-half {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
 
 /* Semantic accents. Deliberately plain rules rather than theme tokens: they
    always resolve, in either mode, without depending on Tailwind's registry. */

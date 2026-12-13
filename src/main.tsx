@@ -1,21 +1,19 @@
 import { Toaster } from "@/components/ui/sonner";
-import { RequireAuth } from "@/components/RequireAuth";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
-import { ConvexAuthProvider } from "@convex-dev/auth/react";
-import { ConvexReactClient } from "convex/react";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 import "./index.css";
 
 // Lazy load route components for better code splitting
-const Landing = lazy(() => import("./pages/Landing.tsx"));
-const AuthPage = lazy(() => import("./pages/Auth.tsx"));
-const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
-const Scoreboard = lazy(() => import("./pages/Scoreboard.tsx"));
-const Courts = lazy(() => import("./pages/Courts.tsx"));
-const Board = lazy(() => import("./pages/Board.tsx"));
-const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Tournaments = lazy(() => import("./pages/Tournaments.tsx"));
+const Tournament = lazy(() => import("./pages/Tournament.tsx"));
 
 // Simple loading fallback for route transitions
 function RouteLoading() {
@@ -82,16 +80,6 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-/**
- * The client throws when the deployment URL is missing, which would blank the
- * whole app. Screens that never touch Convex (the court board) still have to
- * render, so the client is only built when the variable is actually set.
- */
-const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
-
-
-
 function RouteSyncer() {
   const location = useLocation();
   useEffect(() => {
@@ -116,55 +104,25 @@ function RouteSyncer() {
 }
 
 
-/**
- * Convex is optional for screens that never touch it — the court board renders
- * purely from props — and the provider demands a real client, so swap it out
- * entirely rather than handing it a null.
- */
-function WithOptionalConvex({
-  client,
-  children,
-}: {
-  client: ConvexReactClient | null;
-  children: React.ReactNode;
-}) {
-  if (!client) return <>{children}</>;
-  return <ConvexAuthProvider client={client}>{children}</ConvexAuthProvider>;
-}
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <RootErrorBoundary>
       <ToolbarErrorBoundary>
         <VlyToolbar />
       </ToolbarErrorBoundary>
-      <WithOptionalConvex client={convex}>
-        <BrowserRouter>
-          <RouteSyncer />
-          <Suspense fallback={<RouteLoading />}>
-            <Routes>
-              <Route path="/" element={<Landing />} />
-              <Route path="/scoreboard" element={<Scoreboard />} />
-              <Route path="/courts" element={<Courts />} />
-              <Route path="/board" element={<Board />} />
-              <Route
-                path="/auth"
-                element={<AuthPage redirectAfterAuth="/dashboard" />}
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <RequireAuth>
-                    <Dashboard />
-                  </RequireAuth>
-                }
-              />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-        <Toaster />
-      </WithOptionalConvex>
+      <BrowserRouter>
+        <RouteSyncer />
+        <Suspense fallback={<RouteLoading />}>
+          {/* The desk is its own program: every address leads to the desk. */}
+          <Routes>
+            <Route path="/" element={<Navigate to="/tournaments" replace />} />
+            <Route path="/tournaments" element={<Tournaments />} />
+            <Route path="/tournament/:id" element={<Tournament />} />
+            <Route path="*" element={<Navigate to="/tournaments" replace />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+      <Toaster />
     </RootErrorBoundary>
   </StrictMode>,
 );
