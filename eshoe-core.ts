@@ -140,11 +140,30 @@ export type EventPlayerRow = {
   /** The player's eShoe card number, which is the id the desk keeps. */
   card: string;
   name: string;
+  /** The event team the player is on, or an empty string when none. */
+  team: string;
   division: string;
   entryPct: number | null;
   /** The class the player is in, or an empty string when none. */
   className: string;
 };
+
+/**
+ * The columns the players page prints, in its own order.
+ *
+ * eShoe adds a Team column once the event has teams, which moves every column
+ * after it, so the row is read by the heading and not by a fixed position.
+ */
+function playerColumns(html: string): string[] {
+  const head = /<thead[^>]*>([\s\S]*?)<\/thead>/i.exec(html)?.[1] ?? "";
+  const wanted = ["Card", "Name", "Team", "Charter", "Division", "Entry%", "Class"];
+  const found = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)]
+    .map((cell) => strip(cell[1]))
+    .filter((label) => wanted.includes(label));
+  return found.length >= 3
+    ? found
+    : ["Card", "Name", "Charter", "Division", "Entry%", "Class"];
+}
 
 /** The token Razor Pages put in every form, in either attribute order. */
 function tokenFrom(html: string): string {
@@ -520,6 +539,7 @@ export async function eshoeEventPlayers(
     throw new Error("eShoe ended the session. Sign in again.");
   }
 
+  const columns = playerColumns(html);
   const rows: EventPlayerRow[] = [];
   for (const row of html.matchAll(
     /<tr id="EventPlayer(\d+)">([\s\S]*?)<\/tr>/gi,
@@ -530,14 +550,19 @@ export async function eshoeEventPlayers(
       (cell) => strip(cell[1]),
     );
     if (cells.length < 2) continue;
-    const percentage = Number(cells[4] ?? "");
+    const at = (label: string) => {
+      const index = columns.indexOf(label);
+      return index >= 0 ? (cells[index] ?? "") : "";
+    };
+    const percentage = Number(at("Entry%"));
     rows.push({
       eventPlayerId,
-      card: cells[0] ?? "",
-      name: cells[1] ?? "",
-      division: cells[3] ?? "",
+      card: at("Card"),
+      name: at("Name"),
+      team: at("Team"),
+      division: at("Division"),
       entryPct: Number.isFinite(percentage) ? percentage : null,
-      className: cells[5] ?? "",
+      className: at("Class"),
     });
   }
   return rows;
@@ -642,6 +667,119 @@ export async function assignEshoePlayers(
   const text = await answer.text();
   throw new Error(
     firstError(text) ?? `eShoe answered ${answer.status} for the class assignment.`,
+  );
+}
+
+/** One value eShoe's edit-player form posts back unchanged. */
+function editValue(form: string, field: string): string {
+  return (
+    new RegExp(`name="${field}"[^>]*value="([^"]*)"`, "i").exec(form)?.[1] ?? ""
+  );
+}
+
+/** The option a form's select has selected. */
+function selectedOption(form: string, field: string): string {
+  const select =
+    new RegExp(`<select[^>]*name="${field}"[^>]*>([\\s\\S]*?)<\\/select>`, "i").exec(
+      form,
+    )?.[1] ?? "";
+  const chosen =
+    /<option[^>]*selected[^>]*value="([^"]*)"/i.exec(select) ??
+    /<option[^>]*value="([^"]*)"[^>]*selected/i.exec(select);
+  return chosen?.[1] ?? "";
+}
+
+/** The divisions eShoe's edit form offers, as name and code. */
+function divisionOptions(form: string): Array<{ code: string; name: string }> {
+  const select =
+    /<select[^>]*name="DivisionCode"[^>]*>([\s\S]*?)<\/select>/i.exec(form)?.[1] ??
+    "";
+  return [...select.matchAll(/<option[^>]*value="([^"]*)"[^>]*>([\s\S]*?)<\/option>/gi)]
+    .map((option) => ({ code: option[1], name: strip(option[2]) }))
+    .filter((option) => option.code !== "" && option.name !== "");
+}
+
+/** The teams eShoe offers on the event, as the edit form lists them. */
+function teamOptions(form: string): Array<{ id: number; name: string }> {
+  const select =
+    /<select[^>]*name="TeamId"[^>]*>([\s\S]*?)<\/select>/i.exec(form)?.[1] ?? "";
+  return [...select.matchAll(/<option[^>]*value="(\d+)"[^>]*>([\s\S]*?)<\/option>/gi)]
+    .map((option) => ({ id: Number(option[1]), name: strip(option[2]) }))
+    .filter((option) => option.id > 0 && option.name !== "");
+}
+
+/**
+ * Put a player on a team, or on a new team when eShoe has no team of that name.
+ *
+ * eShoe's edit-player form takes the team either by id or by a new name, and
+ * the name it takes is the one the results page prints. The form has the
+ * player's own entry average and seed on it, but its division select always
+ * opens on the first division, so the division the players page shows is sent
+ * instead of the one the form has.
+ */
+export async function setEshoeTeam(
+  session: EshoeSession,
+  eventId: number,
+  eventPlayerId: number,
+  teamName: string,
+  divisionName: string,
+): Promise<void> {
+  signedIn(session);
+  const name = teamName.trim();
+  if (!name) return;
+
+  const page = await eshoe(
+    session,
+    `/Home/MyEvents/EditPlayer?EventId=${eventId}&EventPlayerId=${eventPlayerId}`,
+  );
+  const html = await page.text();
+  if (isLoginWall(html)) {
+    sessionEnded(session);
+    throw new Error("eShoe ended the session. Sign in again.");
+  }
+  if (page.status >= 400) {
+    throw new Error(
+      firstError(html) ??
+        `eShoe answered ${page.status} for player ${eventPlayerId}.`,
+    );
+  }
+  const token = tokenFrom(html);
+  if (!token) throw new Error("eShoe did not send the edit-player form.");
+  const form =
+    /<form[^>]*action="\/Home\/MyEvents\/EditPlayer"[\s\S]*?<\/form>/i.exec(html)?.[0] ??
+    html;
+
+  const existing = teamOptions(form).find(
+    (team) => team.name.toLowerCase() === name.toLowerCase(),
+  );
+
+  const body = new URLSearchParams();
+  body.set("EventPlayerId", editValue(form, "EventPlayerId") || String(eventPlayerId));
+  body.set("EventId", editValue(form, "EventId") || String(eventId));
+  body.set("FilterClassId", editValue(form, "FilterClassId") || "1");
+  body.set("EntryAverage", editValue(form, "EntryAverage"));
+  const division = divisionOptions(form).find(
+    (option) => option.name.toLowerCase() === divisionName.trim().toLowerCase(),
+  );
+  body.set(
+    "DivisionCode",
+    division?.code || selectedOption(form, "DivisionCode"),
+  );
+  body.set("PlayerSeed", editValue(form, "PlayerSeed") || "0");
+  body.set("TeamId", existing ? String(existing.id) : "0");
+  body.set("NewTeamName", existing ? "" : name);
+  body.set("__RequestVerificationToken", token);
+
+  const answer = await eshoe(session, "/Home/MyEvents/EditPlayer", {
+    method: "POST",
+    headers: formHeaders(),
+    body,
+    redirect: "manual",
+  });
+  if (answer.status >= 200 && answer.status < 400) return;
+  const text = await answer.text();
+  throw new Error(
+    firstError(text) ?? `eShoe answered ${answer.status} for the team ${name}.`,
   );
 }
 

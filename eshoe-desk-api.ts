@@ -16,6 +16,7 @@ import {
   eshoeSessionClassList,
   parseSession,
   saveEshoeClass,
+  setEshoeTeam,
   serializeSession,
   sessionState,
   signIn,
@@ -257,8 +258,24 @@ export async function deskApi(
     const asked = Array.isArray(body.players) ? body.players : [];
     const wanted: number[] = [];
     const classOf = new Map<number, number>();
+    const teamOf = new Map<number, string>();
     const trouble = new Map<number, string>();
     let ended = "";
+
+    // A player eShoe already has in a class needs no second add: the add form
+    // would leave the class empty again. Only the team may still be missing.
+    let onEvent: EventPlayerRow[] = [];
+    try {
+      onEvent = await eshoeEventPlayers(session, eventId);
+    } catch {
+      onEvent = [];
+    }
+    const known = new Map(
+      onEvent
+        .filter((row) => row.className.trim() !== "")
+        .map((row) => [Number(row.card), row] as const),
+    );
+    const touched: number[] = [];
 
     for (const raw of asked.slice(0, 200)) {
       const entry = (raw ?? {}) as Record<string, unknown>;
@@ -267,6 +284,10 @@ export async function deskApi(
       const classId = number(entry.classId, 0);
       wanted.push(playerId);
       classOf.set(playerId, classId);
+      const team = String(entry.team ?? "").trim();
+      if (team) teamOf.set(playerId, team);
+      if (known.has(playerId)) continue;
+      touched.push(playerId);
       try {
         await addEshoePlayer(
           session,
@@ -292,7 +313,7 @@ export async function deskApi(
     // The add address leaves the class empty, so each class is saved after.
     if (!ended) {
       const byClass = new Map<number, number[]>();
-      for (const playerId of wanted) {
+      for (const playerId of touched) {
         const classId = classOf.get(playerId) ?? 0;
         if (classId <= 0 || trouble.has(playerId)) continue;
         const list = byClass.get(classId) ?? [];
@@ -318,12 +339,48 @@ export async function deskApi(
 
     // eShoe answers the players page even when it ignores the player, so the
     // only proof that a player arrived is the player being in its own list.
-    let onEvent: EventPlayerRow[] = [];
     if (!ended) {
       try {
         onEvent = await eshoeEventPlayers(session, eventId);
       } catch {
-        onEvent = [];
+        // The list read before the add still names who eShoe has.
+      }
+    }
+
+    // A doubles team is a team on the event, not just two players: eShoe keeps
+    // the name on each player, so both partners get it.
+    const teamProblems: string[] = [];
+    if (!ended && teamOf.size > 0) {
+      const byCard = new Map(
+        onEvent.map((row) => [Number(row.card), row] as const),
+      );
+      let changed = false;
+      for (const [playerId, team] of teamOf) {
+        const row = byCard.get(playerId);
+        if (!row || row.team.trim().toLowerCase() === team.toLowerCase()) {
+          continue;
+        }
+        try {
+          await setEshoeTeam(session, eventId, row.eventPlayerId, team, row.division);
+          changed = true;
+        } catch (caught) {
+          const message =
+            caught instanceof Error ? caught.message : "eShoe did not take the team.";
+          if (teamProblems.length < 2) {
+            teamProblems.push(`${row.name || playerId}: ${message}`);
+          }
+          if (message.includes("Sign in again")) {
+            ended = message;
+            break;
+          }
+        }
+      }
+      if (changed) {
+        try {
+          onEvent = await eshoeEventPlayers(session, eventId);
+        } catch {
+          // The old list still proves who is on the event.
+        }
       }
     }
     const present = new Map(
@@ -355,6 +412,7 @@ export async function deskApi(
         placed,
         failed,
         players: onEvent,
+        teamProblems,
         error: ended || undefined,
       },
       session,

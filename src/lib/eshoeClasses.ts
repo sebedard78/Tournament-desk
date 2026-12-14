@@ -256,6 +256,8 @@ export type EshoeEventPlayer = {
   /** The player's eShoe card number, which is the id the desk keeps. */
   card: string;
   name: string;
+  /** The event team the player is on, or an empty string when none. */
+  team?: string;
   division: string;
   entryPct: number | null;
   /** The class the player is in, or an empty string when none. */
@@ -321,13 +323,21 @@ export async function eshoeEventPlayers(
  */
 export async function pushEshoePlayers(
   eventId: string,
-  players: Array<{ playerId: number; classId: number; division: string }>,
+  players: Array<{
+    playerId: number;
+    classId: number;
+    division: string;
+    /** Doubles: the team name eShoe puts on the player. */
+    team?: string;
+  }>,
 ): Promise<{
   added: number[];
   /** Players eShoe has, with a class on them. */
   placed: number[];
   failed: Array<{ playerId: number; error: string }>;
   players: EshoeEventPlayer[];
+  /** What eShoe said when a team name would not stick. */
+  teamProblems: string[];
   error?: string;
 }> {
   // One call opens eShoe's add-player page per player, so a big entry list is
@@ -337,6 +347,7 @@ export async function pushEshoePlayers(
   const added: number[] = [];
   const placed: number[] = [];
   const failed: Array<{ playerId: number; error: string }> = [];
+  const teamProblems: string[] = [];
   let onEvent: EshoeEventPlayer[] = [];
   let error: string | undefined;
 
@@ -346,6 +357,7 @@ export async function pushEshoePlayers(
       placed?: number[];
       failed?: Array<{ playerId: number; error: string }>;
       players?: EshoeEventPlayer[];
+      teamProblems?: string[];
       error?: string;
     }>("/push", {
       eventId: eventId.trim(),
@@ -355,6 +367,7 @@ export async function pushEshoePlayers(
     if (Array.isArray(answer.added)) added.push(...answer.added);
     if (Array.isArray(answer.placed)) placed.push(...answer.placed);
     if (Array.isArray(answer.failed)) failed.push(...answer.failed);
+    if (Array.isArray(answer.teamProblems)) teamProblems.push(...answer.teamProblems);
     if (Array.isArray(answer.players)) onEvent = answer.players;
     if (answer.error) {
       error = answer.error;
@@ -362,7 +375,7 @@ export async function pushEshoePlayers(
     }
   }
 
-  return { added, placed, failed, players: onEvent, error };
+  return { added, placed, failed, players: onEvent, teamProblems, error };
 }
 
 /** Add a class to eShoe (`eventClassId` 0) or change the one it names. */

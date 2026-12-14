@@ -321,6 +321,8 @@ export function EshoeClasses({
     name: string;
     division: string;
     classId: number;
+    /** Doubles: the team name eShoe should put on the player. */
+    team: string;
   }> = [];
   {
     const seen = new Set<number>();
@@ -329,7 +331,8 @@ export function EshoeClasses({
         ?.eventClassId;
       for (const entrant of klass.entrants) {
         // eShoe's list holds players, not teams, so a doubles team goes as its
-        // two partners. Sending the team as one card loses the second partner.
+        // two partners, each carrying the team name eShoe puts beside them.
+        const teamName = isDoubles(klass) ? entrant.name.trim() : "";
         const members = entrant.partners?.length
           ? entrant.partners
           : [{ playerId: entrant.playerId, name: entrant.name }];
@@ -341,6 +344,7 @@ export function EshoeClasses({
             name: member.name,
             division: entrant.division,
             classId: classId ?? 0,
+            team: teamName,
           });
         }
       }
@@ -353,19 +357,27 @@ export function EshoeClasses({
         name: entrant.name,
         division: entrant.division,
         classId: 0,
+        team: "",
       });
     }
   }
 
   const rows = people && people.eventId === eventId ? people.rows : null;
   const onEshoe = new Map(
-    rows?.map((row) => [Number(row.card), row.className] as const) ?? [],
+    rows?.map((row) => [Number(row.card), row] as const) ?? [],
   );
-  // A player with no class on eShoe still needs the class saved, so a player
-  // eShoe already has counts as missing until the class is on them.
-  const missing = entrants.filter(
-    (person) => !(onEshoe.get(person.playerId) ?? "").trim(),
-  );
+  // A player with no class on eShoe still needs the class saved, and a partner
+  // with no team still needs the team, so both count as missing until they
+  // are on eShoe the way the desk has them.
+  const missing = entrants.filter((person) => {
+    const row = onEshoe.get(person.playerId);
+    if (!row) return true;
+    if (!(row.className ?? "").trim()) return true;
+    return (
+      person.team !== "" &&
+      (row.team ?? "").trim().toLowerCase() !== person.team.toLowerCase()
+    );
+  });
 
   const sendPeople = async () => {
     if (!session.signedIn) {
@@ -387,13 +399,17 @@ export function EshoeClasses({
           playerId: person.playerId,
           classId: person.classId,
           division: divisionCode(person.division),
+          team: person.team || undefined,
         })),
       );
       setPeople({ eventId, rows: result.players });
       const count = result.added.length;
-      const problems = result.failed
-        .slice(0, 2)
-        .map((entry) => `${entry.playerId}: ${entry.error}`);
+      const problems = [
+        ...result.failed
+          .slice(0, 2)
+          .map((entry) => `${entry.playerId}: ${entry.error}`),
+        ...result.teamProblems.slice(0, 2),
+      ];
       // Where eShoe put each player, so a class that did not stick shows.
       const sent = new Set(result.added);
       const counts = new Map<string, number>();
@@ -551,8 +567,8 @@ export function EshoeClasses({
           </p>
           {hasDoubles ? (
             <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-              A doubles team goes to eShoe as its two players. eShoe's player
-              list has no team name; the team is made on eShoe's event.
+              A doubles team goes to eShoe as its two players, and both carry
+              the team name. eShoe makes the team on the event from that name.
             </p>
           ) : null}
         </div>
