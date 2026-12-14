@@ -23,14 +23,13 @@ import { pullSetup, type PulledSetup, type PulledSigned } from "@/lib/eshoeEvent
 import { useTournaments } from "@/lib/tournamentStore";
 
 /** "A (40 shoes, 6 players)" — one class in the review line. */
-function classLabel(entry: PulledSetup["classes"][number]): string {
+function classLabel(
+  entry: PulledSetup["classes"][number],
+  players: number,
+): string {
   const shoes =
     entry.shoes === null ? "no shoe limit" : `${entry.shoes} shoes`;
-  const players =
-    entry.players.length > 0
-      ? `, ${entry.players.length} player${entry.players.length === 1 ? "" : "s"}`
-      : "";
-  return `${entry.code} (${shoes}${players})`;
+  return `${entry.code} (${shoes}${players > 0 ? `, ${players} player${players === 1 ? "" : "s"}` : ""})`;
 }
 
 /**
@@ -76,8 +75,19 @@ export function PullSetupDialog({
     };
   }, [open]);
 
+  // A class with no draw yet prints no players in the pull, so its roster is
+  // counted from the players page instead.
+  const rosterCount = (entry: PulledSetup["classes"][number]): number => {
+    if (entry.players.length > 0) return entry.players.length;
+    const codes = new Set(
+      [entry.code, entry.description].map((code) => code.trim().toUpperCase()),
+    );
+    return (signed?.players ?? []).filter((player) =>
+      codes.has(player.className.trim().toUpperCase()),
+    ).length;
+  };
   const totalPlayers = pulled
-    ? pulled.classes.reduce((sum, entry) => sum + entry.players.length, 0)
+    ? pulled.classes.reduce((sum, entry) => sum + rosterCount(entry), 0)
     : 0;
   const allGames = pulled ? pulled.classes.flatMap((entry) => entry.games) : [];
   const playedGames = allGames.filter(
@@ -277,12 +287,14 @@ export function PullSetupDialog({
                 <span className="text-muted-foreground">Classes</span>{" "}
                 {pulled.classes.length === 0
                   ? "none yet"
-                  : pulled.classes.map(classLabel).join(", ")}
+                  : pulled.classes
+                      .map((entry) => classLabel(entry, rosterCount(entry)))
+                      .join(", ")}
               </li>
               <li>
                 <span className="text-muted-foreground">Players</span>{" "}
                 {totalPlayers === 0
-                  ? "none in the draw yet"
+                  ? "none on the event yet"
                   : `${totalPlayers}, each in their eShoe class`}
               </li>
               <li>
@@ -296,7 +308,7 @@ export function PullSetupDialog({
             <p className="mt-3 text-[12px] text-muted-foreground">
               {existing
                 ? `This replaces ${existing.name} in this browser with eShoe's copy — classes, players and every game, scores included. Anything done here and not sent to eShoe is replaced.`
-                : "eShoe has no entry list, so players and games come out of the posted draw; an event with no games yet brings none. City and state are not printed either, so those are left for you."}
+                : "Players come out of the posted draw, and a class with no draw yet comes from eShoe's players page, which needs the sign-in. Games come out of the draw only. City and state are not printed, so those are left for you."}
             </p>
           </div>
         ) : null}

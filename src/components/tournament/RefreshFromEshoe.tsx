@@ -15,6 +15,7 @@ import {
   eshoeSessionState,
 } from "@/lib/eshoeClasses";
 import {
+  countPulledPlayers,
   pullSetup,
   type PulledSetup,
   type PulledSigned,
@@ -42,12 +43,9 @@ function countTournament(tournament: Tournament): Counts {
   };
 }
 
-function countPulled(pulled: PulledSetup): Counts {
+function countPulled(pulled: PulledSetup, signed?: PulledSigned): Counts {
   return {
-    players: pulled.classes.reduce(
-      (sum, entry) => sum + entry.players.length,
-      0,
-    ),
+    players: countPulledPlayers(pulled, signed),
     scored: pulled.classes.reduce(
       (sum, entry) =>
         sum +
@@ -82,24 +80,33 @@ export function RefreshFromEshoe({
   const pullIntoBook = usePullIntoBook();
   const mergeScores = useMergeScores();
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<PulledSetup | null>(null);
+  const [pending, setPending] = useState<{
+    pulled: PulledSetup;
+    signed?: PulledSigned;
+  } | null>(null);
 
   const here = countTournament(tournament);
   const started = here.scored > 0;
   const scoresOnly = tournament.locked || started;
 
-  const takeWhole = async (pulled: PulledSetup) => {
-    const from = countPulled(pulled);
-    // Signed in, the class form adds the time, courts and division that the
-    // public reads leave out, and the players page adds each division.
-    let signed: PulledSigned | undefined;
+  // Signed in, the class form adds the time, courts and division that the
+  // public reads leave out, and the players page adds each division and the
+  // roster of a class whose draw is not made yet.
+  const readSigned = async (
+    eventId: string,
+  ): Promise<PulledSigned | undefined> => {
     try {
       if ((await eshoeSessionState()).signedIn) {
-        signed = await eshoeClassDetails(pulled.eventId);
+        return await eshoeClassDetails(eventId);
       }
     } catch {
-      signed = undefined;
+      return undefined;
     }
+    return undefined;
+  };
+
+  const takeWhole = async (pulled: PulledSetup, signed?: PulledSigned) => {
+    const from = countPulled(pulled, signed);
     pullIntoBook(pulled, signed);
     setPending(null);
     toast(
@@ -136,12 +143,13 @@ export function RefreshFromEshoe({
         return;
       }
 
-      const from = countPulled(pulled);
+      const signed = await readSigned(eventId);
+      const from = countPulled(pulled, signed);
       if (started || from.scored < here.scored || from.players < here.players) {
-        setPending(pulled);
+        setPending({ pulled, signed });
         return;
       }
-      await takeWhole(pulled);
+      await takeWhole(pulled, signed);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     } finally {
@@ -210,11 +218,13 @@ export function RefreshFromEshoe({
             <ul className="space-y-1 text-[13px]">
               <li>
                 <span className="text-muted-foreground">Players</span> eShoe{" "}
-                {countPulled(pending).players} · this browser {here.players}
+                {countPulled(pending.pulled, pending.signed).players} · this
+                browser {here.players}
               </li>
               <li>
                 <span className="text-muted-foreground">Games scored</span>{" "}
-                eShoe {countPulled(pending).scored} · this browser {here.scored}
+                eShoe {countPulled(pending.pulled, pending.signed).scored} · this
+                browser {here.scored}
               </li>
             </ul>
           ) : null}
@@ -226,13 +236,16 @@ export function RefreshFromEshoe({
             <Button
               variant="outline"
               onClick={() => {
-                if (pending) void takeWhole(pending);
+                if (!pending) return;
+                void readSigned(pending.pulled.eventId).then((signed) =>
+                  takeWhole(pending.pulled, signed ?? pending.signed),
+                );
               }}
             >
               Replace everything
             </Button>
             {started ? (
-              <Button onClick={() => pending && takeScores(pending)}>
+              <Button onClick={() => pending && takeScores(pending.pulled)}>
                 Refresh scores only
               </Button>
             ) : null}

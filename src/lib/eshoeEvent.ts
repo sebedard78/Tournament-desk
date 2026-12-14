@@ -485,9 +485,10 @@ export async function pullSetup(
  *
  * - A class eShoe does not have. The director may have added it here and not
  *   sent it, or eShoe may spell its code another way.
- * - A class eShoe has with no games on it. eShoe cannot list entries until the
- *   draw is made, so such a class comes back empty; the book keeps its roster
- *   and its draw.
+ * - A class eShoe has with no games on it. The public draw cannot list entries
+ *   before the games exist, so the class looks empty there. Signed in, eShoe's
+ *   players page does name the class of every player, so the roster comes from
+ *   there and the book keeps its draw.
  *
  * Fields eShoe left blank keep what the book already had.
  */
@@ -616,6 +617,33 @@ export function mergePulledScores(
   return { tournament: { ...tournament, classes }, merged };
 }
 
+/**
+ * Everyone eShoe has entered on the event.
+ *
+ * The draw names the players of a class that has games. A class with no draw
+ * yet names nobody there, and its players are counted from the players page
+ * instead, so the figure is not short by a class.
+ */
+export function countPulledPlayers(
+  pulled: PulledSetup,
+  signed?: PulledSigned,
+): number {
+  const inClass = new Map<string, number>();
+  for (const player of signed?.players ?? []) {
+    const code = player.className.trim().toUpperCase();
+    if (code === "") continue;
+    inClass.set(code, (inClass.get(code) ?? 0) + 1);
+  }
+
+  return pulled.classes.reduce((sum, entry) => {
+    if (entry.players.length > 0) return sum + entry.players.length;
+    const codes = [entry.code, entry.description].map((code) =>
+      code.trim().toUpperCase(),
+    );
+    return sum + codes.reduce((most, code) => Math.max(most, inClass.get(code) ?? 0), 0);
+  }, 0);
+}
+
 export function withPulledSetup(
   tournament: Tournament,
   pulled: PulledSetup,
@@ -629,14 +657,43 @@ export function withPulledSetup(
     }
   }
 
+  /**
+   * Everyone eShoe puts in this class, from its own players page.
+   *
+   * A class with no draw yet has no other list on eShoe, so this is the only
+   * way to see who is entered. The page names the class of each player, either
+   * by the code or by the longer name, so both are matched.
+   */
+  const enteredIn = (codes: string[]): PulledPlayer[] => {
+    const wanted = new Set(
+      codes.map((code) => code.trim().toUpperCase()).filter(Boolean),
+    );
+    return (signed?.players ?? [])
+      .filter((player) => wanted.has(player.className.trim().toUpperCase()))
+      .map((player) => ({
+        playerId: Number(player.card),
+        name: player.name.trim(),
+        entryPct:
+          typeof player.entryPct === "number"
+            ? Math.round(player.entryPct * 100) / 100
+            : 0,
+      }))
+      .filter((player) => Number.isFinite(player.playerId) && player.name !== "")
+      .sort((a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name));
+  };
+
   const pulledClasses: TournamentClass[] = pulled.classes.map((entry) => {
     const upper = entry.code.trim().toUpperCase();
     const held = tournament.classes.find(
       (klass) => klass.name.trim().toUpperCase() === upper,
     );
-    // eShoe has nothing on this class yet, so this book's copy is the only
-    // one with a roster and a draw. Keep it.
-    if (held && entry.players.length === 0 && entry.games.length === 0) {
+
+    // A class with no draw prints no players on eShoe's public side, so the
+    // roster has to come from the players page. Without it, this book's own
+    // copy is the only list there is.
+    const noDraw = entry.players.length === 0;
+    const roster = noDraw ? enteredIn([entry.code, entry.description]) : [];
+    if (held && noDraw && roster.length === 0 && entry.games.length === 0) {
       return held;
     }
     const detail =
@@ -671,7 +728,8 @@ export function withPulledSetup(
       endAtPoints: gameEnd === 2 ? (endAt ?? MAX_POINTS) : undefined,
     };
 
-    const entrants = entry.players.map((player, index) => ({
+    const listed = entry.players.length > 0 ? entry.players : roster;
+    const entrants = listed.map((player, index) => ({
       id: newId(),
       playerId: player.playerId,
       name: player.name,
@@ -680,6 +738,39 @@ export function withPulledSetup(
       seed: index + 1,
       paid: false,
     }));
+
+    // With no draw read back, the games come from this book, and a game names
+    // its two players by the ids the book gave them. Those ids are kept, so a
+    // new entrant joins the draw instead of breaking it.
+    if (noDraw && held) {
+      const byCard = new Map(
+        held.entrants.map((entrant) => [entrant.playerId, entrant]),
+      );
+      const placedRows = listed.filter((player) => !byCard.has(player.playerId));
+      const joined = placedRows.map((player, index) => ({
+        id: newId(),
+        playerId: player.playerId,
+        name: player.name,
+        division: divisionOf.get(player.playerId) ?? "",
+        entryPct: player.entryPct,
+        seed: byCard.size + index + 1,
+        paid: false,
+      }));
+      const all = [...held.entrants, ...joined]
+        .map((entrant) => ({
+          ...entrant,
+          // The players page is newer than the book, so its average wins.
+          entryPct:
+            listed.find((player) => player.playerId === entrant.playerId)
+              ?.entryPct ?? entrant.entryPct,
+        }))
+        .sort(
+          (a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name),
+        )
+        .map((entrant, index) => ({ ...entrant, seed: index + 1 }));
+
+      return { ...klass, entrants: all, games: held.games };
+    }
 
     const byPlayer = new Map(
       entrants.map((entrant) => [entrant.playerId, entrant.id]),
