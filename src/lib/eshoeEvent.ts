@@ -475,10 +475,19 @@ export async function pullSetup(
 /**
  * Build eShoe's copy of the tournament.
  *
- * eShoe is the record of what has happened, so this is a replacement and not a
- * merge: the classes, the players and every game come across as eShoe has them,
- * with the scores it has already accepted. The waiting list is emptied because
- * a pulled event has no such list — everyone is in a class.
+ * eShoe is the record of what has happened, so the classes, the players and
+ * every game come across as eShoe has them, with the scores it has already
+ * accepted. The waiting list is emptied because a pulled event has no such
+ * list — everyone is in a class.
+ *
+ * Two things stay as this book has them, so a refresh cannot drop work that has
+ * not reached eShoe yet:
+ *
+ * - A class eShoe does not have. The director may have added it here and not
+ *   sent it, or eShoe may spell its code another way.
+ * - A class eShoe has with no games on it. eShoe cannot list entries until the
+ *   draw is made, so such a class comes back empty; the book keeps its roster
+ *   and its draw.
  *
  * Fields eShoe left blank keep what the book already had.
  */
@@ -622,6 +631,14 @@ export function withPulledSetup(
 
   const pulledClasses: TournamentClass[] = pulled.classes.map((entry) => {
     const upper = entry.code.trim().toUpperCase();
+    const held = tournament.classes.find(
+      (klass) => klass.name.trim().toUpperCase() === upper,
+    );
+    // eShoe has nothing on this class yet, so this book's copy is the only
+    // one with a roster and a draw. Keep it.
+    if (held && entry.players.length === 0 && entry.games.length === 0) {
+      return held;
+    }
     const detail =
       signed?.details.find((one) => one.eventClassId === entry.eventClassId) ??
       signed?.details.find((one) => one.code.trim().toUpperCase() === upper);
@@ -698,6 +715,14 @@ export function withPulledSetup(
     return { ...klass, entrants, games };
   });
 
+  // A class this book has and eShoe does not stays, after eShoe's own order.
+  const fromEshoe = new Set(
+    pulledClasses.map((klass) => klass.name.trim().toUpperCase()),
+  );
+  const kept = tournament.classes.filter(
+    (klass) => !fromEshoe.has(klass.name.trim().toUpperCase()),
+  );
+
   return {
     ...tournament,
     name: pulled.name || tournament.name,
@@ -707,6 +732,8 @@ export function withPulledSetup(
     eshoeEventId: pulled.eventId,
     entries: [],
     classes:
-      pulledClasses.length > 0 ? pulledClasses : tournament.classes,
+      pulledClasses.length > 0
+        ? [...pulledClasses, ...kept]
+        : tournament.classes,
   };
 }

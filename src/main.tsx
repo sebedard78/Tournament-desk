@@ -1,7 +1,7 @@
 import { FolderAutoSave } from "@/components/tournament/FolderBackup";
 import { Toaster } from "@/components/ui/sonner";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
-import React, { StrictMode, useEffect, lazy, Suspense } from "react";
+import React, { StrictMode, useEffect, lazy, useState, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -16,11 +16,36 @@ import "./index.css";
 const Tournaments = lazy(() => import("./pages/Tournaments.tsx"));
 const Tournament = lazy(() => import("./pages/Tournament.tsx"));
 
-// Simple loading fallback for route transitions
+// Simple loading fallback for route transitions.
+//
+// A tab left open across a deploy asks for a script that is no longer there,
+// and the page then waits for ever. After a few seconds the desk offers a
+// reload instead of sitting on this line.
 function RouteLoading() {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaited(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
       <div className="animate-pulse text-muted-foreground">Loading...</div>
+      {waited ? (
+        <>
+          <p className="max-w-sm text-[12px] leading-5 text-muted-foreground">
+            This page did not load. An older copy of the desk may be open in
+            this tab.
+          </p>
+          <button
+            type="button"
+            className="border border-border/70 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-foreground"
+            onClick={() => window.location.reload()}
+          >
+            Reload the desk
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }

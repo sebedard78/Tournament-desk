@@ -124,8 +124,16 @@ export default function Tournament() {
     }));
 
   const nextClassName = () => {
-    const index = tournament.classes.length;
-    return index < 26 ? String.fromCharCode(65 + index) : `Class ${index + 1}`;
+    // A code already in the book must not come round again: two classes with
+    // one code are the same class in eShoe, so one of them would vanish there.
+    const used = new Set(
+      tournament.classes.map((klass) => klass.name.trim().toUpperCase()),
+    );
+    for (let index = 0; index < 26; index += 1) {
+      const letter = String.fromCharCode(65 + index);
+      if (!used.has(letter)) return letter;
+    }
+    return `Class ${tournament.classes.length + 1}`;
   };
 
   const addClass = () => {
