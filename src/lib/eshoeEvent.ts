@@ -533,10 +533,19 @@ export function mergePulledScores(
       }
     }
 
+    // A double round robin meets every pair twice, so one pair can point at
+    // more than one game. Keeping only the last of them put eShoe's first
+    // meeting on the book's second one, which is why a game started in eShoe as
+    // game 1 showed up here as game 4. eShoe numbers its games in playing
+    // order, so each of its meetings takes the next game this book has for the
+    // same pair: first meeting with the first, the repeat with the repeat.
     const pairKey = (a: string, b: string) => [a, b].sort().join("|");
-    const byPair = new Map<string, number>();
+    const byPair = new Map<string, number[]>();
     klass.games.forEach((game, index) => {
-      byPair.set(pairKey(game.p1Id, game.p2Id), index);
+      const key = pairKey(game.p1Id, game.p2Id);
+      const at = byPair.get(key) ?? [];
+      at.push(index);
+      byPair.set(key, at);
     });
 
     const games = [...klass.games];
@@ -549,7 +558,7 @@ export function mergePulledScores(
         continue;
       }
 
-      const index = byPair.get(pairKey(first, second));
+      const index = byPair.get(pairKey(first, second))?.shift();
       if (index === undefined) {
         games.push({
           id: newId(),
@@ -564,23 +573,34 @@ export function mergePulledScores(
           shoes: game.shoes,
           approved: game.approved,
         });
-        byPair.set(pairKey(first, second), games.length - 1);
         merged.added += 1;
         continue;
       }
 
       const current = games[index];
-      const sameWay = current.p1Id === first;
       const next = { ...current };
       let changed = false;
+
+      // eShoe lists the better seed first. When this book has the pair the
+      // other way round, the row turns to eShoe's order and its own score moves
+      // with its player, so the desk reads like eShoe's own sheet.
+      if (current.p1Id !== first) {
+        next.p1Id = first;
+        next.p2Id = second;
+        next.p1Points = current.p2Points;
+        next.p1Ringers = current.p2Ringers;
+        next.p2Points = current.p1Points;
+        next.p2Ringers = current.p1Ringers;
+        changed = true;
+      }
 
       // Both points from eShoe mean the game is over there; one side only is a
       // machine mid-game, which the director can leave running.
       if (game.p1Points !== null && game.p2Points !== null) {
-        const p1Points = sameWay ? game.p1Points : game.p2Points;
-        const p2Points = sameWay ? game.p2Points : game.p1Points;
-        const p1Ringers = sameWay ? game.p1Ringers : game.p2Ringers;
-        const p2Ringers = sameWay ? game.p2Ringers : game.p1Ringers;
+        const p1Points = game.p1Points;
+        const p2Points = game.p2Points;
+        const p1Ringers = game.p1Ringers;
+        const p2Ringers = game.p2Ringers;
         if (
           next.p1Points !== p1Points ||
           next.p2Points !== p2Points ||
@@ -602,6 +622,17 @@ export function mergePulledScores(
 
       if (game.approved && !next.approved) {
         next.approved = true;
+        changed = true;
+      }
+
+      // eShoe names the game and the court, so its figure wins here: the
+      // director then reads the same game and court number on both screens.
+      if (game.game > 0 && next.round !== game.game) {
+        next.round = game.game;
+        changed = true;
+      }
+      if (game.court > 0 && next.court !== game.court) {
+        next.court = game.court;
         changed = true;
       }
 

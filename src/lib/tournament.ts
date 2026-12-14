@@ -374,6 +374,36 @@ export function handicapPoints(
 }
 
 /**
+ * The courts a class plays on, as eShoe writes them: `3-4`, `3,4` or `3`.
+ *
+ * The desk numbers its games the way eShoe does, so the courts on the desk are
+ * the courts the director booked. A blank or unreadable value gives none, and
+ * the draw then numbers its courts from one.
+ */
+export function courtNumbers(text: string | undefined): number[] {
+  const value = (text ?? "").trim();
+  if (!value) return [];
+
+  const courts: number[] = [];
+  for (const part of value.split(",")) {
+    const piece = part.trim();
+    const range = /^(\d+)\s*-\s*(\d+)$/.exec(piece);
+    if (range) {
+      const from = Number(range[1]);
+      const to = Number(range[2]);
+      for (let court = Math.min(from, to); court <= Math.max(from, to); court += 1) {
+        courts.push(court);
+      }
+      continue;
+    }
+    const one = Number(piece);
+    if (Number.isInteger(one) && one > 0) courts.push(one);
+  }
+
+  return [...new Set(courts)];
+}
+
+/**
  * Build a round robin with the circle method: one player stays put and the
  * others rotate, so every pair meets exactly once. An odd count gets a bye.
  *
@@ -381,12 +411,26 @@ export function handicapPoints(
  * seeded on the sheet; the draw itself is deterministic for a given order, so
  * rebuilding it after a removal reshuffles as little as it can.
  *
- * `rounds` 2 plays the same round robin a second time, with the sides swapped,
- * so every pair meets twice. The second set continues the round numbers.
+ * The better seed is written first in every game, as eShoe writes it, so the
+ * higher seed is on the left of the sheet.
+ *
+ * `courts` are the courts the class plays on, in order. Left out, the draw
+ * numbers its courts from one; given, the games carry the courts the director
+ * booked, so the desk and eShoe print the same court number.
+ *
+ * `rounds` 2 plays the same round robin a second time, so every pair meets
+ * twice. The second set continues the round numbers.
  */
-export function buildDraw(entrants: Entrant[], rounds = 1): Game[] {
+export function buildDraw(
+  entrants: Entrant[],
+  rounds = 1,
+  courts: number[] = [],
+): Game[] {
   const ordered = [...entrants].sort(
     (a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name),
+  );
+  const seedOf = new Map(
+    ordered.map((entrant, index) => [entrant.id, index + 1]),
   );
   const slots: (string | null)[] = ordered.map((entrant) => entrant.id);
   if (slots.length < 2) return [];
@@ -395,17 +439,21 @@ export function buildDraw(entrants: Entrant[], rounds = 1): Game[] {
   const games: Game[] = [];
   const lastRound = slots.length - 1;
   const perRound = slots.length / 2;
+  const courtAt = (index: number) => courts[index] ?? index + 1;
 
   for (let round = 1; round <= lastRound; round += 1) {
-    let court = 1;
     for (let i = 0; i < perRound; i += 1) {
-      const a = slots[i];
-      const b = slots[slots.length - 1 - i];
+      let a = slots[i];
+      let b = slots[slots.length - 1 - i];
       if (!a || !b) continue;
+      // The better seed is listed first, wherever the rotation put them.
+      if ((seedOf.get(a) ?? 0) > (seedOf.get(b) ?? 0)) {
+        [a, b] = [b, a];
+      }
       games.push({
         id: newId(),
         round,
-        court,
+        court: courtAt(i),
         p1Id: a,
         p2Id: b,
         p1Points: null,
@@ -415,7 +463,6 @@ export function buildDraw(entrants: Entrant[], rounds = 1): Game[] {
         shoes: null,
         approved: false,
       });
-      court += 1;
     }
 
     const fixed = slots[0];
@@ -426,14 +473,12 @@ export function buildDraw(entrants: Entrant[], rounds = 1): Game[] {
 
   if (rounds < 2) return games;
 
-  // The second time round: the same pairs with the sides swapped, again in
-  // court order, so a player does not start twice from the same end.
+  // The second time round: the same pairs, again in court order and again with
+  // the better seed first.
   const second = games.map((game) => ({
     ...game,
     id: newId(),
     round: game.round + lastRound,
-    p1Id: game.p2Id,
-    p2Id: game.p1Id,
   }));
 
   return [...games, ...second];

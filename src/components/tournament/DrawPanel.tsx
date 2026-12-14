@@ -26,6 +26,7 @@ import {
   MAX_POINTS,
   buildDraw,
   classRounds,
+  courtNumbers,
   courtsNeeded,
   scoredGames,
   type Game,
@@ -68,6 +69,10 @@ export function DrawPanel({
       bucket.push(game);
       byRound.set(game.round, bucket);
     }
+    // Court order inside a game, so a round reads left to right.
+    for (const bucket of byRound.values()) {
+      bucket.sort((a, b) => a.court - b.court);
+    }
     return [...byRound.entries()].sort((a, b) => a[0] - b[0]);
   }, [klass.games]);
 
@@ -107,7 +112,12 @@ export function DrawPanel({
   };
 
   const build = () => {
-    const games = buildDraw(klass.entrants, roundCount);
+    // The class's own courts, so a game on court 3 in eShoe reads court 3 here.
+    const games = buildDraw(
+      klass.entrants,
+      roundCount,
+      courtNumbers(klass.courts),
+    );
     onChange({ ...klass, games });
     const rounds = new Set(games.map((game) => game.round)).size;
     toast.success("Draw built", {
