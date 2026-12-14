@@ -36,6 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DeskMark } from "@/components/tournament/DeskMark";
+import { FolderBackup } from "@/components/tournament/FolderBackup";
 import { PullSetupDialog } from "@/components/tournament/PullSetup";
 import { useDeskTheme } from "@/hooks/use-desk-theme";
 import { dayLabel, enteredPlayers, type Tournament } from "@/lib/tournament";
@@ -274,6 +275,8 @@ export default function Tournaments() {
             })}
           </ul>
         )}
+
+        <FolderBackup />
       </motion.main>
 
       <PullSetupDialog

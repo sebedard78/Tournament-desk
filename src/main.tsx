@@ -1,3 +1,4 @@
+import { FolderAutoSave } from "@/components/tournament/FolderBackup";
 import { Toaster } from "@/components/ui/sonner";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import React, { StrictMode, useEffect, lazy, Suspense } from "react";
@@ -112,6 +113,7 @@ createRoot(document.getElementById("root")!).render(
       </ToolbarErrorBoundary>
       <BrowserRouter>
         <RouteSyncer />
+        <FolderAutoSave />
         <Suspense fallback={<RouteLoading />}>
           {/* The desk is its own program: every address leads to the desk. */}
           <Routes>
