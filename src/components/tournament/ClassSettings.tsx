@@ -131,7 +131,9 @@ export function ClassSettings({
         />
         <p className="text-[11px] leading-4 text-muted-foreground">
           0 is scratch. 100 gives the lowest average the whole gap to the best
-          average in the class.
+          average in the class. The desk only prints these points on the cards;
+          it never adds them to a score. The scorekeeper writes the final score
+          with the handicap already in it.
         </p>
       </div>
 

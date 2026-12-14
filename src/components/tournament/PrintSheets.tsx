@@ -380,8 +380,9 @@ function headToHeadWins(
       continue;
     }
 
-    const firstTotal = game.p1Points + first.handicap;
-    const secondTotal = game.p2Points + second.handicap;
+    // The typed scores are final: the handicap is already in them.
+    const firstTotal = game.p1Points;
+    const secondTotal = game.p2Points;
     const winner =
       firstTotal > secondTotal
         ? first.entrant.id
@@ -531,7 +532,7 @@ function ClassResults({
                     <td className="py-0.5 pr-1 text-right tabular-nums">{row.ties}</td>
                   ) : null}
                   <td className="py-0.5 pr-1 text-right tabular-nums">
-                    {row.adjustedPoints}
+                    {row.points}
                   </td>
                   <td className="py-0.5 pr-1 text-right tabular-nums">{row.ringers}</td>
                   <td className="py-0.5 pr-1 text-right tabular-nums">
@@ -612,7 +613,7 @@ function ClassResults({
                           <tr className={`border-t ${RULE} font-semibold`}>
                             <td className="pl-4" />
                             <td className="pr-1 text-right tabular-nums">
-                              {row.adjustedPoints}
+                              {row.points}
                             </td>
                             <td className="pr-1 text-right tabular-nums">
                               {row.ringers}

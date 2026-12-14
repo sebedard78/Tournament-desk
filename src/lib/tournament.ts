@@ -544,10 +544,8 @@ export type Standing = {
   wins: number;
   losses: number;
   ties: number;
-  /** Points scored, as pitched. */
+  /** Points scored: the final score, with the handicap already in it. */
   points: number;
-  /** Points after the handicap was added. */
-  adjustedPoints: number;
   ringers: number;
   shoes: number;
   /** Ringers per shoe pitched, as a percentage. */
@@ -583,7 +581,6 @@ export function standings(klass: TournamentClass): Standing[] {
       losses: 0,
       ties: 0,
       points: 0,
-      adjustedPoints: 0,
       ringers: 0,
       shoes: 0,
       ringerPct: 0,
@@ -606,15 +603,10 @@ export function standings(klass: TournamentClass): Standing[] {
       continue;
     }
 
-    const p1Adjusted = game.p1Points + p1.handicap;
-    const p2Adjusted = game.p2Points + p2.handicap;
-
     p1.played += 1;
     p2.played += 1;
     p1.points += game.p1Points;
     p2.points += game.p2Points;
-    p1.adjustedPoints += p1Adjusted;
-    p2.adjustedPoints += p2Adjusted;
     p1.ringers += game.p1Ringers;
     p2.ringers += game.p2Ringers;
     // An unlimited-shoe game still counts its ringers; it counts shoes only
@@ -630,10 +622,10 @@ export function standings(klass: TournamentClass): Standing[] {
     if (p1GamePct > p1.hiGamePercent) p1.hiGamePercent = p1GamePct;
     if (p2GamePct > p2.hiGamePercent) p2.hiGamePercent = p2GamePct;
 
-    if (p1Adjusted > p2Adjusted) {
+    if (game.p1Points > game.p2Points) {
       p1.wins += 1;
       p2.losses += 1;
-    } else if (p2Adjusted > p1Adjusted) {
+    } else if (game.p2Points > game.p1Points) {
       p2.wins += 1;
       p1.losses += 1;
     } else {
@@ -721,11 +713,9 @@ export function standings(klass: TournamentClass): Standing[] {
       const p1 = rows.get(game.p1Id);
       const p2 = rows.get(game.p2Id);
       if (!p1 || !p2) continue;
-      const p1Adjusted = game.p1Points + p1.handicap;
-      const p2Adjusted = game.p2Points + p2.handicap;
-      if (p1Adjusted > p2Adjusted) {
+      if (game.p1Points > game.p2Points) {
         inner.set(p1.entrant.id, (inner.get(p1.entrant.id) ?? 0) + 1);
-      } else if (p2Adjusted > p1Adjusted) {
+      } else if (game.p2Points > game.p1Points) {
         inner.set(p2.entrant.id, (inner.get(p2.entrant.id) ?? 0) + 1);
       }
     }
@@ -788,7 +778,7 @@ export function resultsPayload(
       PlayerName: row.entrant.name,
       Shoes: String(row.shoes),
       Ringers: String(row.ringers),
-      Points: String(row.adjustedPoints),
+      Points: String(row.points),
       EventClass: klass.name,
       ClassRank: String(row.place),
       Wins: String(row.wins),

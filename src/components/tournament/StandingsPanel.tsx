@@ -18,9 +18,10 @@ import {
 /**
  * The standings sheet.
  *
- * Places follow the class's tie-break order. Points are shown after handicap,
- * because that is what decides a handicap game; the pitched total sits beside
- * it so a director can check the arithmetic.
+ * Places follow the class's tie-break order. Points are the scores as typed:
+ * the desk never adds the handicap, because the scorekeeper writes the final
+ * score with the handicap already in it. The Hcp column only shows the points
+ * a player may add, so the sheet can be checked.
  */
 export function StandingsPanel({ klass }: { klass: TournamentClass }) {
   const rows = useMemo(() => standings(klass), [klass]);
@@ -88,14 +89,7 @@ export function StandingsPanel({ klass }: { klass: TournamentClass }) {
                 </TableCell>
                 <TableCell className="tabular-nums">{row.wins}</TableCell>
                 <TableCell className="tabular-nums">{row.losses}</TableCell>
-                <TableCell className="tabular-nums">
-                  {row.adjustedPoints}
-                  {handicap ? (
-                    <span className="ml-1 text-[11px] text-muted-foreground">
-                      ({row.points})
-                    </span>
-                  ) : null}
-                </TableCell>
+                <TableCell className="tabular-nums">{row.points}</TableCell>
                 <TableCell className="tabular-nums">{row.ringers}</TableCell>
                 <TableCell className="tabular-nums">
                   {row.ringerPct.toFixed(2)}
@@ -123,7 +117,8 @@ export function StandingsPanel({ klass }: { klass: TournamentClass }) {
 
       <p className="text-[11px] leading-5 text-muted-foreground">
         Ringer % is ringers pitched divided by shoes pitched. Over average is
-        that figure minus the entering average.
+        that figure minus the entering average. Points are the scores as typed;
+        the handicap is not added to them.
       </p>
     </div>
   );
