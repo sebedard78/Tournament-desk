@@ -20,7 +20,12 @@ import {
   type EshoeEventPlayer,
   type EshoeSessionState,
 } from "@/lib/eshoeClasses";
-import { MAX_POINTS, type Tournament, type TournamentClass } from "@/lib/tournament";
+import {
+  MAX_POINTS,
+  isDoubles,
+  type Tournament,
+  type TournamentClass,
+} from "@/lib/tournament";
 
 /** eShoe's division codes, by the names it prints. */
 const DIVISION_CODES: Record<string, string> = {
@@ -323,14 +328,21 @@ export function EshoeClasses({
       const classId = classes?.find((entry) => sameClass(entry, klass))
         ?.eventClassId;
       for (const entrant of klass.entrants) {
-        if (!entrant.playerId || seen.has(entrant.playerId)) continue;
-        seen.add(entrant.playerId);
-        entrants.push({
-          playerId: entrant.playerId,
-          name: entrant.name,
-          division: entrant.division,
-          classId: classId ?? 0,
-        });
+        // eShoe's list holds players, not teams, so a doubles team goes as its
+        // two partners. Sending the team as one card loses the second partner.
+        const members = entrant.partners?.length
+          ? entrant.partners
+          : [{ playerId: entrant.playerId, name: entrant.name }];
+        for (const member of members) {
+          if (!member.playerId || seen.has(member.playerId)) continue;
+          seen.add(member.playerId);
+          entrants.push({
+            playerId: member.playerId,
+            name: member.name,
+            division: entrant.division,
+            classId: classId ?? 0,
+          });
+        }
       }
     }
     for (const entrant of tournament.entries) {
@@ -418,6 +430,7 @@ export function EshoeClasses({
   const missingCount = classes
     ? tournament.classes.filter((klass) => !existingFor(klass)).length
     : tournament.classes.length;
+  const hasDoubles = tournament.classes.some(isDoubles);
 
   return (
     <section className="border border-border/70 bg-card p-4">
@@ -536,6 +549,12 @@ export function EshoeClasses({
                 ? "Reading the players from eShoe."
                 : "Sign in to read and add the players."}
           </p>
+          {hasDoubles ? (
+            <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+              A doubles team goes to eShoe as its two players. eShoe's player
+              list has no team name; the team is made on eShoe's event.
+            </p>
+          ) : null}
         </div>
         <Button
           size="sm"
