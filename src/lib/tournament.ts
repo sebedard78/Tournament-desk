@@ -68,12 +68,20 @@ export const RANK_METHODS: RankMethod[] = [
 
 export const DEFAULT_RANK_METHOD = RANK_METHODS[0].id;
 
+/** One member of a doubles team. */
+export type TeamPlayer = {
+  /** eShoe's player id, the same id a singles entry keeps. */
+  playerId: number;
+  name: string;
+  entryPct: number;
+};
+
 /** One player in one class. Nothing here comes from a stored profile. */
 export type Entrant = {
   id: string;
   /** eShoe's player id — the only identity this app keeps. */
   playerId: number;
-  /** "Chuck Smith", as eShoe gave it at entry time. */
+  /** "Chuck Smith", as eShoe gave it at entry time, or a team name. */
   name: string;
   /** eShoe division at entry time, e.g. "Elder Men". Blank when unknown. */
   division: string;
@@ -81,6 +89,8 @@ export type Entrant = {
   entryPct: number;
   seed: number;
   paid: boolean;
+  /** Doubles only: the two partners, highest average first. */
+  partners?: TeamPlayer[];
 };
 
 /** One head-to-head game. A null score means "not played yet". */
@@ -116,6 +126,8 @@ export type TournamentClass = {
   timeOfPlay?: string;
   /** The date the class plays, `YYYY-MM-DD`. Blank uses the tournament date. */
   playDate?: string;
+  /** `doubles` makes every entry a team of two players. Missing is singles. */
+  format?: "singles" | "doubles";
   /** 1 round robin, 2 single elimination, 3 double elimination. */
   pairing?: number;
   /** Points a game ends at when `shoes` is null. 50 by default. */
@@ -174,6 +186,54 @@ export type Tournament = {
 
 /** 50 points wins a 40-shoe game; the cap is the one hard score rule. */
 export const MAX_POINTS = 50;
+
+/** Doubles teams pass 50 points in a game, so they get a higher cap. */
+export const MAX_DOUBLES_POINTS = 100;
+
+/** Whether a class plays doubles: every entry is a team of two partners. */
+export function isDoubles(klass: TournamentClass): boolean {
+  return klass.format === "doubles";
+}
+
+/** The points a side cannot pass: 50 in singles, 100 in doubles. */
+export function maxPoints(klass: TournamentClass): number {
+  return isDoubles(klass) ? MAX_DOUBLES_POINTS : MAX_POINTS;
+}
+
+/** A doubles team's entering average: its two partners' averages averaged. */
+export function teamEntryPct(partners: TeamPlayer[]): number {
+  if (partners.length === 0) return 0;
+  const total = partners.reduce((sum, player) => sum + player.entryPct, 0);
+  return Math.round((total / partners.length) * 100) / 100;
+}
+
+/** One doubles team as a class entry, the higher average listed first. */
+export function teamEntrant(input: {
+  name: string;
+  partners: TeamPlayer[];
+  division?: string;
+  paid?: boolean;
+  seed?: number;
+}): Entrant {
+  const partners = [...input.partners].sort(
+    (a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name),
+  );
+  return {
+    id: newId(),
+    playerId: partners[0]?.playerId ?? 0,
+    name: input.name.trim(),
+    division: input.division ?? "",
+    entryPct: teamEntryPct(partners),
+    seed: input.seed ?? 0,
+    paid: input.paid ?? false,
+    partners,
+  };
+}
+
+/** The partners of a doubles team, "Gegg / Steinke". Empty in singles. */
+export function partnersLabel(entrant: Entrant): string {
+  return (entrant.partners ?? []).map((player) => player.name).join(" / ");
+}
 
 export function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -509,7 +569,11 @@ export function gameShoes(
 }
 
 /** Why a game's score cannot stand, as short sentences for the row. */
-export function gameProblems(game: Game, shoes: number | null): string[] {
+export function gameProblems(
+  game: Game,
+  shoes: number | null,
+  cap: number = MAX_POINTS,
+): string[] {
   const problems: string[] = [];
   const sides = [
     { label: "first player", points: game.p1Points, ringers: game.p1Ringers },
@@ -523,8 +587,8 @@ export function gameProblems(game: Game, shoes: number | null): string[] {
       continue;
     }
     if (side.points < 0) problems.push(`${side.label}: points below zero`);
-    if (side.points > MAX_POINTS) {
-      problems.push(`${side.label}: over ${MAX_POINTS} points`);
+    if (side.points > cap) {
+      problems.push(`${side.label}: over ${cap} points`);
     }
     if (side.ringers < 0) problems.push(`${side.label}: ringers below zero`);
     if (shoes !== null && shoes > 0 && side.ringers > shoes) {
@@ -774,7 +838,10 @@ export function resultsPayload(
     EventID: tournament.eshoeEventId.trim(),
     Token: tournament.eshoeToken.trim(),
     Players: standings(klass).map((row) => ({
-      PlayerID: String(row.entrant.playerId),
+      // A doubles team posts under its first partner's card.
+      PlayerID: String(
+        row.entrant.partners?.[0]?.playerId ?? row.entrant.playerId,
+      ),
       PlayerName: row.entrant.name,
       Shoes: String(row.shoes),
       Ringers: String(row.ringers),

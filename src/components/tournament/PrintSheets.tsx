@@ -5,6 +5,8 @@ import {
   dayLabel,
   gameShoes,
   handicapPoints,
+  isDoubles,
+  partnersLabel,
   scoredGames,
   standings,
   type Entrant,
@@ -38,8 +40,10 @@ function where(tournament: Tournament): string {
 }
 
 function classMeta(klass: TournamentClass): string {
+  const doubles = isDoubles(klass);
   const parts = [
-    `${klass.entrants.length} player${klass.entrants.length === 1 ? "" : "s"}`,
+    doubles ? "doubles" : "",
+    `${klass.entrants.length} ${doubles ? "team" : "player"}${klass.entrants.length === 1 ? "" : "s"}`,
     classRounds(klass) === 2 ? "double round robin" : "round robin",
     `${klass.games.length} game${klass.games.length === 1 ? "" : "s"}`,
     klass.courts?.trim() ? `courts ${klass.courts.trim()}` : "",
@@ -120,7 +124,7 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
               <thead>
                 <tr className={`border-y ${RULE} text-left uppercase tracking-[0.1em]`}>
                   <th className="w-10 py-1 pr-2">Seed</th>
-                  <th className="py-1 pr-2">Player</th>
+                  <th className="py-1 pr-2">{isDoubles(klass) ? "Team" : "Player"}</th>
                   <th className="py-1 pr-2">Division</th>
                   <th className="w-20 py-1 pr-2">eShoe</th>
                   <th className="w-16 py-1 pr-2 text-right">Entry %</th>
@@ -131,7 +135,14 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
                 {klass.entrants.map((entrant) => (
                   <tr key={entrant.id} className={`border-b ${RULE}`}>
                     <td className="py-1 pr-2 tabular-nums">{entrant.seed}</td>
-                    <td className="py-1 pr-2 font-medium">{entrant.name}</td>
+                    <td className="py-1 pr-2 font-medium">
+                      {entrant.name}
+                      {entrant.partners?.length ? (
+                        <span className="block text-[9px] font-normal">
+                          {partnersLabel(entrant)}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="py-1 pr-2">{entrant.division || "—"}</td>
                     <td className="py-1 pr-2 tabular-nums">{entrant.playerId}</td>
                     <td className="py-1 pr-2 text-right tabular-nums">
@@ -199,6 +210,11 @@ function PlayerCard({
       <div className="flex items-end justify-between gap-2 px-2 pb-1 pt-1.5">
         <p className="truncate text-[13px] font-semibold leading-tight">
           {entrant.name}
+          {entrant.partners?.length ? (
+            <span className="block text-[8px] font-normal leading-tight">
+              {partnersLabel(entrant)}
+            </span>
+          ) : null}
         </p>
         <p className="flex shrink-0 gap-2 text-[9px] tabular-nums">
           <span>#{entrant.seed}</span>
@@ -513,7 +529,14 @@ function ClassResults({
               {rows.map((row) => (
                 <tr key={row.entrant.id}>
                   <td className="py-0.5 pr-1 tabular-nums">{row.place}</td>
-                  <td className="py-0.5 pr-1 font-medium">{row.entrant.name}</td>
+                  <td className="py-0.5 pr-1 font-medium">
+                    {row.entrant.name}
+                    {row.entrant.partners?.length ? (
+                      <span className="block text-[8px] font-normal">
+                        {partnersLabel(row.entrant)}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="py-0.5 pr-1 text-right tabular-nums">
                     {row.entrant.entryPct.toFixed(2)}
                   </td>
@@ -561,6 +584,11 @@ function ClassResults({
                   <div key={row.entrant.id} className="break-inside-avoid">
                     <p className="text-[10px] font-semibold">
                       {row.place}. {row.entrant.name}
+                      {row.entrant.partners?.length ? (
+                        <span className="ml-1 text-[8px] font-normal">
+                          {partnersLabel(row.entrant)}
+                        </span>
+                      ) : null}
                       <span className="ml-2 font-normal tabular-nums">
                         {row.wins}-{row.losses}
                         {row.ties > 0 ? `-${row.ties}` : ""}

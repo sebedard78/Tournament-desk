@@ -28,6 +28,7 @@ import {
   classRounds,
   courtNumbers,
   courtsNeeded,
+  isDoubles,
   scoredGames,
   type Game,
   type Tournament,
@@ -55,6 +56,8 @@ export function DrawPanel({
   onChange: (next: TournamentClass) => void;
 }) {
   const eventId = tournament.eshoeEventId.trim();
+  const doubles = isDoubles(klass);
+  const unit = doubles ? "team" : "player";
   // One round robin, or two for a small class.
   const roundCount = classRounds(klass);
   const [askRebuild, setAskRebuild] = useState(false);
@@ -121,8 +124,14 @@ export function DrawPanel({
     onChange({ ...klass, games });
     const rounds = new Set(games.map((game) => game.round)).size;
     toast.success("Draw built", {
-      description: `${klass.entrants.length} players, ${rounds} round${rounds === 1 ? "" : "s"}, ${games.length} game${games.length === 1 ? "" : "s"}.`,
+      description: `${klass.entrants.length} ${unit}s, ${rounds} round${rounds === 1 ? "" : "s"}, ${games.length} game${games.length === 1 ? "" : "s"}.`,
     });
+    // Doubles games are made in eShoe; the desk keeps its own draw and takes
+    // the team scores from eShoe on a refresh.
+    if (doubles) {
+      setEshoeNote("Doubles: the desk keeps this draw. Make the doubles games in eShoe.");
+      return;
+    }
     void sendToEshoe(games, false);
   };
 
@@ -138,7 +147,8 @@ export function DrawPanel({
     return (
       <div className="border border-dashed border-border/70 px-5 py-10 text-center">
         <p className="text-sm text-muted-foreground">
-          A draw needs at least two players. Add them on the Entries tab.
+          A draw needs at least two {doubles ? "teams" : "players"}. Add them on
+          the Entries tab.
         </p>
       </div>
     );
@@ -155,16 +165,19 @@ export function DrawPanel({
             {roundCount === 2 ? "Double round robin" : "Round robin"}
           </h2>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {klass.entrants.length} players · {courtsNeeded(klass.entrants.length)}{" "}
+            {klass.entrants.length} {unit}s · {courtsNeeded(klass.entrants.length)}{" "}
             court{courtsNeeded(klass.entrants.length) === 1 ? "" : "s"} per round
             {games > 0 ? ` · ${games} games, ${scored} scored` : ""}
           </p>
           <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-            {!eventId
-              ? "Set the eShoe event id on Setup to send the draw to eShoe."
-              : sending
-                ? "Sending the games to eShoe."
-                : eshoeNote || "Building the draw makes the same games in eShoe."}
+            {doubles
+              ? eshoeNote ||
+                "Doubles: the desk keeps this draw. Make the doubles games in eShoe."
+              : !eventId
+                ? "Set the eShoe event id on Setup to send the draw to eShoe."
+                : sending
+                  ? "Sending the games to eShoe."
+                  : eshoeNote || "Building the draw makes the same games in eShoe."}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -195,7 +208,7 @@ export function DrawPanel({
               Clear draw
             </Button>
           ) : null}
-          {games > 0 && eventId ? (
+          {games > 0 && eventId && !doubles ? (
             <Button
               size="sm"
               variant="outline"

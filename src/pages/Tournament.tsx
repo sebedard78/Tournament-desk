@@ -14,6 +14,7 @@ import { PrintSheets, type PrintJob } from "@/components/tournament/PrintSheets"
 import { RefreshFromEshoe } from "@/components/tournament/RefreshFromEshoe";
 import { ScoresPanel } from "@/components/tournament/ScoresPanel";
 import { StandingsPanel } from "@/components/tournament/StandingsPanel";
+import { TeamsPanel } from "@/components/tournament/TeamsPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   dayLabel,
   emptyClass,
-  enteredPlayers,
+  isDoubles,
   placeEntrant,
   sanctionLooksValid,
   type Tournament,
@@ -165,7 +166,19 @@ export default function Tournament() {
     toast(`Class ${klass.name} removed`);
   };
 
-  const totalPlayers = enteredPlayers(tournament).length;
+  // A doubles team is two players, so the count is people, not entries.
+  const totalPlayers =
+    tournament.entries.length +
+    tournament.classes.reduce(
+      (sum, klass) =>
+        sum +
+        klass.entrants.reduce(
+          (count, entrant) =>
+            count + Math.max(1, entrant.partners?.length ?? 0),
+          0,
+        ),
+      0,
+    );
 
   return (
     <>
@@ -320,8 +333,16 @@ export default function Tournament() {
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="font-medium">Class {klass.name}</span>
                       <span className="ml-2 text-muted-foreground">
-                        {klass.entrants.length} player
-                        {klass.entrants.length === 1 ? "" : "s"} ·{" "}
+                        {isDoubles(klass) ? "doubles · " : ""}
+                        {klass.entrants.length}{" "}
+                        {isDoubles(klass)
+                          ? klass.entrants.length === 1
+                            ? "team"
+                            : "teams"
+                          : klass.entrants.length === 1
+                            ? "player"
+                            : "players"}{" "}
+                        ·{" "}
                         {klass.games.length} games ·{" "}
                         {klass.shoes === null
                           ? "unlimited shoes"
@@ -444,17 +465,26 @@ export default function Tournament() {
               </div>
 
               <TabsContent value="entries" className="mt-5 space-y-6">
-                <EntryPool tournament={tournament} change={change} />
-                <ClassSettings klass={activeClass} onChange={applyClass} />
-                <EntriesPanel
-                  klass={activeClass}
-                  onChange={applyClass}
-                  onReturn={(entrant) =>
-                    change((current) =>
-                      placeEntrant(current, entrant.id, null),
-                    )
-                  }
-                />
+                {isDoubles(activeClass) ? (
+                  <>
+                    <ClassSettings klass={activeClass} onChange={applyClass} />
+                    <TeamsPanel klass={activeClass} onChange={applyClass} />
+                  </>
+                ) : (
+                  <>
+                    <EntryPool tournament={tournament} change={change} />
+                    <ClassSettings klass={activeClass} onChange={applyClass} />
+                    <EntriesPanel
+                      klass={activeClass}
+                      onChange={applyClass}
+                      onReturn={(entrant) =>
+                        change((current) =>
+                          placeEntrant(current, entrant.id, null),
+                        )
+                      }
+                    />
+                  </>
+                )}
               </TabsContent>
 
               <TabsContent value="draw" className="mt-5">

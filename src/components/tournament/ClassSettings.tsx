@@ -211,6 +211,32 @@ export function ClassSettings({
       </div>
 
       <div className="space-y-1.5">
+        <Label htmlFor="class-format">Format</Label>
+        <Select
+          value={klass.format === "doubles" ? "doubles" : "singles"}
+          onValueChange={(value) =>
+            onChange({
+              ...klass,
+              format: value === "doubles" ? "doubles" : "singles",
+            })
+          }
+        >
+          <SelectTrigger id="class-format">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="singles">Singles</SelectItem>
+            <SelectItem value="doubles">Doubles</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-[11px] leading-4 text-muted-foreground">
+          HSMaster's Format column. Doubles entries are teams: a team name and
+          two players. The class is marked doubles by itself when a pull finds
+          eShoe's team ids on the games.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
         <Label htmlFor="class-pairing">Pairing format</Label>
         <Select
           value={String(klass.pairing ?? 1)}

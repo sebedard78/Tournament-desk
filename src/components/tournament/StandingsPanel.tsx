@@ -10,6 +10,8 @@ import {
 import {
   RANK_METHODS,
   classBase,
+  isDoubles,
+  partnersLabel,
   scoredGames,
   standings,
   type TournamentClass,
@@ -68,7 +70,7 @@ export function StandingsPanel({ klass }: { klass: TournamentClass }) {
           <TableHeader>
             <TableRow>
               <TableHead className="w-12">#</TableHead>
-              <TableHead>Player</TableHead>
+              <TableHead>{isDoubles(klass) ? "Team" : "Player"}</TableHead>
               <TableHead className="w-20">Won</TableHead>
               <TableHead className="w-20">Lost</TableHead>
               <TableHead className="w-20">Points</TableHead>
@@ -86,6 +88,11 @@ export function StandingsPanel({ klass }: { klass: TournamentClass }) {
                 </TableCell>
                 <TableCell className="text-sm font-medium">
                   {row.entrant.name}
+                  {row.entrant.partners?.length ? (
+                    <span className="block text-[11px] font-normal text-muted-foreground">
+                      {partnersLabel(row.entrant)}
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="tabular-nums">{row.wins}</TableCell>
                 <TableCell className="tabular-nums">{row.losses}</TableCell>

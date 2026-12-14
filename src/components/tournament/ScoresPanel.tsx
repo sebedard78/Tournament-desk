@@ -14,6 +14,8 @@ import {
   MAX_POINTS,
   gameProblems,
   gameShoes,
+  isDoubles,
+  maxPoints,
   scoredGames,
   type Game,
   type TournamentClass,
@@ -48,6 +50,8 @@ export function ScoresPanel({
     () => new Map(klass.entrants.map((entrant) => [entrant.id, entrant.name])),
     [klass.entrants],
   );
+  const doubles = isDoubles(klass);
+  const cap = maxPoints(klass);
 
   const setScore = (gameId: string, field: keyof Game, raw: string) => {
     onChange({
@@ -82,7 +86,7 @@ export function ScoresPanel({
   const problems = klass.games
     .map((game) => ({
       game,
-      problems: gameProblems(game, gameShoes(game, klass)),
+      problems: gameProblems(game, gameShoes(game, klass), cap),
     }))
     .filter((entry) => entry.problems.length > 0);
 
@@ -108,7 +112,9 @@ export function ScoresPanel({
             {klass.shoes === null
               ? "No shoe limit: write in the shoes each game pitched."
               : `${klass.shoes} shoes a game.`}{" "}
-            {MAX_POINTS} points to win.
+            {doubles
+              ? `A team can score past ${MAX_POINTS} points in doubles; ${cap} is the cap.`
+              : `${MAX_POINTS} points to win.`}
           </p>
         </div>
         {scored === klass.games.length ? (
@@ -146,7 +152,7 @@ export function ScoresPanel({
               <TableHead className="w-14">Game</TableHead>
               <TableHead className="w-14">Court</TableHead>
               <TableHead className="w-20">Shoes</TableHead>
-              <TableHead>Player</TableHead>
+              <TableHead>{doubles ? "Team" : "Player"}</TableHead>
               <TableHead className="w-20">Points</TableHead>
               <TableHead className="w-20">Ringers</TableHead>
               <TableHead>Opponent</TableHead>
@@ -184,7 +190,7 @@ export function ScoresPanel({
                   <Input
                     type="number"
                     min={0}
-                    max={MAX_POINTS}
+                    max={cap}
                     inputMode="numeric"
                     value={game.p1Points ?? ""}
                     onChange={(event) =>
@@ -215,7 +221,7 @@ export function ScoresPanel({
                   <Input
                     type="number"
                     min={0}
-                    max={MAX_POINTS}
+                    max={cap}
                     inputMode="numeric"
                     value={game.p2Points ?? ""}
                     onChange={(event) =>
@@ -255,8 +261,8 @@ export function ScoresPanel({
       </div>
 
       <p className="text-[11px] leading-5 text-muted-foreground">
-        A score counts in the standings as soon as both players have points and
-        ringers. Final only marks the sheet as signed off. A shoes box left
+        A score counts in the standings as soon as both {doubles ? "teams" : "players"}{" "}
+        have points and ringers. Final only marks the sheet as signed off. A shoes box left
         empty on a class with no limit leaves that game out of ringer
         percentage, because the shoes pitched are unknown.
       </p>
