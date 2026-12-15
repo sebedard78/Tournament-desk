@@ -93,6 +93,13 @@ export type Entrant = {
   partners?: TeamPlayer[];
 };
 
+/** One partner's own score in a doubles game. */
+export type GameLine = {
+  playerId: number;
+  points: number | null;
+  ringers: number | null;
+};
+
 /** One head-to-head game. A null score means "not played yet". */
 export type Game = {
   id: string;
@@ -105,6 +112,13 @@ export type Game = {
   p1Ringers: number | null;
   p2Points: number | null;
   p2Ringers: number | null;
+  /**
+   * Doubles: each partner's own points and ringers, as eShoe takes them. The
+   * side's points and ringers above are their sum, so the standings, the sheets
+   * and the results read a game the same way for singles and for doubles.
+   */
+  p1Lines?: GameLine[];
+  p2Lines?: GameLine[];
   /**
    * Shoes pitched in this game. Null takes the class's setting, and stays null
    * when the class has none: an unlimited-shoe game records what was pitched.

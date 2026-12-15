@@ -18,6 +18,7 @@ import {
   maxPoints,
   scoredGames,
   type Game,
+  type GameLine,
   type TournamentClass,
 } from "@/lib/tournament";
 
@@ -52,6 +53,16 @@ export function ScoresPanel({
   );
   const doubles = isDoubles(klass);
   const cap = maxPoints(klass);
+  const peopleNames = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const entrant of klass.entrants) {
+      map.set(entrant.playerId, entrant.name);
+      for (const partner of entrant.partners ?? []) {
+        map.set(partner.playerId, partner.name);
+      }
+    }
+    return map;
+  }, [klass.entrants]);
 
   const setScore = (gameId: string, field: keyof Game, raw: string) => {
     onChange({
@@ -71,6 +82,70 @@ export function ScoresPanel({
           ? { ...game, shoes: value && value > 0 ? value : null }
           : game,
       ),
+    });
+  };
+
+  /** One side's partners, as lines with nothing typed on them yet. */
+  const sideLines = (game: Game, side: "p1" | "p2"): GameLine[] => {
+    const stored = side === "p1" ? game.p1Lines : game.p2Lines;
+    if (stored && stored.length > 0) return stored;
+    const entrant = klass.entrants.find(
+      (one) => one.id === (side === "p1" ? game.p1Id : game.p2Id),
+    );
+    const partners = entrant?.partners ?? [];
+    const rows =
+      partners.length > 0
+        ? partners
+        : [{ playerId: entrant?.playerId ?? 0, name: entrant?.name ?? "" }];
+    return rows.map((partner) => ({
+      playerId: partner.playerId,
+      points: null,
+      ringers: null,
+    }));
+  };
+
+  /**
+   * Type one partner's score. The side's points and ringers are the sum of its
+   * partners, and stay empty until every partner has both figures, so a
+   * half-typed game does not count in the standings.
+   */
+  const setLine = (
+    gameId: string,
+    side: "p1" | "p2",
+    playerId: number,
+    field: "points" | "ringers",
+    raw: string,
+  ) => {
+    onChange({
+      ...klass,
+      games: klass.games.map((game) => {
+        if (game.id !== gameId) return game;
+        const lines = sideLines(game, side).map((line) =>
+          line.playerId === playerId
+            ? { ...line, [field]: readScore(raw) }
+            : line,
+        );
+        const complete = lines.every(
+          (line) => line.points !== null && line.ringers !== null,
+        );
+        const sum = (key: "points" | "ringers") =>
+          complete
+            ? lines.reduce((total, line) => total + (line[key] ?? 0), 0)
+            : null;
+        return side === "p1"
+          ? {
+              ...game,
+              p1Lines: lines,
+              p1Points: sum("points"),
+              p1Ringers: sum("ringers"),
+            }
+          : {
+              ...game,
+              p2Lines: lines,
+              p2Points: sum("points"),
+              p2Ringers: sum("ringers"),
+            };
+      }),
     });
   };
 
@@ -162,109 +237,140 @@ export function ScoresPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {klass.games.map((game) => (
-              <TableRow key={game.id}>
-                <TableCell className="text-muted-foreground tabular-nums">
-                  {game.round}
+            {klass.games.map((game) => {
+              /** One score cell: a box a player in singles, a box each in doubles. */
+              const scoreCell = (side: "p1" | "p2", field: "points" | "ringers") => (
+                <TableCell className="align-top">
+                  {doubles ? (
+                    <div className="space-y-1">
+                      {sideLines(game, side).map((line) => {
+                        const who = peopleNames.get(line.playerId) ?? "Partner";
+                        return (
+                          <Input
+                            key={line.playerId}
+                            type="number"
+                            min={0}
+                            max={field === "points" ? cap : undefined}
+                            inputMode="numeric"
+                            value={line[field] ?? ""}
+                            onChange={(event) =>
+                              setLine(
+                                game.id,
+                                side,
+                                line.playerId,
+                                field,
+                                event.target.value,
+                              )
+                            }
+                            className="h-7 w-16 tabular-nums"
+                            aria-label={`Game ${game.round} ${who} ${field}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <Input
+                      type="number"
+                      min={0}
+                      max={field === "points" ? cap : undefined}
+                      inputMode="numeric"
+                      value={
+                        field === "points"
+                          ? ((side === "p1" ? game.p1Points : game.p2Points) ?? "")
+                          : ((side === "p1" ? game.p1Ringers : game.p2Ringers) ?? "")
+                      }
+                      onChange={(event) =>
+                        setScore(
+                          game.id,
+                          side === "p1"
+                            ? field === "points"
+                              ? "p1Points"
+                              : "p1Ringers"
+                            : field === "points"
+                              ? "p2Points"
+                              : "p2Ringers",
+                          event.target.value,
+                        )
+                      }
+                      className="h-8 w-16 tabular-nums"
+                      aria-label={
+                        side === "p1"
+                          ? `First player ${field}`
+                          : `Second player ${field}`
+                      }
+                    />
+                  )}
                 </TableCell>
-                <TableCell className="text-muted-foreground tabular-nums">
-                  {game.court}
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={100}
-                    inputMode="numeric"
-                    placeholder="—"
-                    value={game.shoes ?? klass.shoes ?? ""}
-                    onChange={(event) => setShoes(game.id, event.target.value)}
-                    className="h-8 w-16 tabular-nums"
-                    aria-label={`Game ${game.round} shoes pitched`}
-                  />
-                </TableCell>
-                <TableCell className="text-sm font-medium">
-                  {names.get(game.p1Id) ?? "Removed player"}
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={cap}
-                    inputMode="numeric"
-                    value={game.p1Points ?? ""}
-                    onChange={(event) =>
-                      setScore(game.id, "p1Points", event.target.value)
-                    }
-                    className="h-8 w-16 tabular-nums"
-                    aria-label="First player points"
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={game.p1Ringers ?? ""}
-                    max={gameShoes(game, klass) ?? undefined}
-                    onChange={(event) =>
-                      setScore(game.id, "p1Ringers", event.target.value)
-                    }
-                    className="h-8 w-16 tabular-nums"
-                    aria-label="First player ringers"
-                  />
-                </TableCell>
-                <TableCell className="text-sm font-medium">
-                  {names.get(game.p2Id) ?? "Removed player"}
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={cap}
-                    inputMode="numeric"
-                    value={game.p2Points ?? ""}
-                    onChange={(event) =>
-                      setScore(game.id, "p2Points", event.target.value)
-                    }
-                    className="h-8 w-16 tabular-nums"
-                    aria-label="Second player points"
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={game.p2Ringers ?? ""}
-                    max={gameShoes(game, klass) ?? undefined}
-                    onChange={(event) =>
-                      setScore(game.id, "p2Ringers", event.target.value)
-                    }
-                    className="h-8 w-16 tabular-nums"
-                    aria-label="Second player ringers"
-                  />
-                </TableCell>
-                <TableCell>
-                  <Checkbox
-                    checked={game.approved}
-                    onCheckedChange={(checked) =>
-                      setApproved(game.id, checked === true)
-                    }
-                    aria-label={`Game ${game.round} signed off`}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
+              );
+
+              return (
+                <TableRow key={game.id}>
+                  <TableCell className="text-muted-foreground tabular-nums">
+                    {game.round}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground tabular-nums">
+                    {game.court}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      inputMode="numeric"
+                      placeholder="—"
+                      value={game.shoes ?? klass.shoes ?? ""}
+                      onChange={(event) => setShoes(game.id, event.target.value)}
+                      className="h-8 w-16 tabular-nums"
+                      aria-label={`Game ${game.round} shoes pitched`}
+                    />
+                  </TableCell>
+                  <TableCell className="align-top text-sm font-medium">
+                    <div>{names.get(game.p1Id) ?? "Removed player"}</div>
+                    {doubles ? (
+                      <div className="mt-0.5 text-[10px] font-normal text-muted-foreground">
+                        {sideLines(game, "p1")
+                          .map((line) => peopleNames.get(line.playerId) ?? "Partner")
+                          .join(" / ")}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                  {scoreCell("p1", "points")}
+                  {scoreCell("p1", "ringers")}
+                  <TableCell className="align-top text-sm font-medium">
+                    <div>{names.get(game.p2Id) ?? "Removed player"}</div>
+                    {doubles ? (
+                      <div className="mt-0.5 text-[10px] font-normal text-muted-foreground">
+                        {sideLines(game, "p2")
+                          .map((line) => peopleNames.get(line.playerId) ?? "Partner")
+                          .join(" / ")}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                  {scoreCell("p2", "points")}
+                  {scoreCell("p2", "ringers")}
+                  <TableCell>
+                    <Checkbox
+                      checked={game.approved}
+                      onCheckedChange={(checked) =>
+                        setApproved(game.id, checked === true)
+                      }
+                      aria-label={`Game ${game.round} signed off`}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
 
       <p className="text-[11px] leading-5 text-muted-foreground">
-        A score counts in the standings as soon as both {doubles ? "teams" : "players"}{" "}
-        have points and ringers. Final only marks the sheet as signed off. A shoes box left
-        empty on a class with no limit leaves that game out of ringer
-        percentage, because the shoes pitched are unknown.
+        {doubles
+          ? "Type points and ringers for each partner, as eShoe takes them. A team's points and ringers are the sum of its partners, and a score counts in the standings as soon as every partner has both figures."
+          : "A score counts in the standings as soon as both players have points and ringers."}{" "}
+        Final only marks the sheet as signed off. A shoes box left empty on a
+        class with no limit leaves that game out of ringer percentage, because
+        the shoes pitched are unknown.
       </p>
     </div>
   );

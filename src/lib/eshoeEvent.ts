@@ -678,12 +678,19 @@ export function mergePulledScores(
           next.p2Id = second;
           next.p1Points = current.p2Points;
           next.p1Ringers = current.p2Ringers;
+          next.p1Lines = current.p2Lines;
           next.p2Points = current.p1Points;
           next.p2Ringers = current.p1Ringers;
+          next.p2Lines = current.p1Lines;
           changed = true;
         }
 
-        if (game.p1Points !== null && game.p2Points !== null) {
+        // A team total from eShoe cannot be split between the partners, so a
+        // game the director has typed partner by partner keeps its own lines.
+        const typed = Boolean(
+          (current.p1Lines?.length ?? 0) + (current.p2Lines?.length ?? 0) > 0,
+        );
+        if (!typed && game.p1Points !== null && game.p2Points !== null) {
           if (
             next.p1Points !== brought.p1Points ||
             next.p2Points !== brought.p2Points ||
