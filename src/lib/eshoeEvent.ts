@@ -95,6 +95,12 @@ export type PulledGame = {
   p2TeamRingers: number | null;
   /** Doubles team shoes, one figure for both teams. */
   teamShoes: number | null;
+  /**
+   * Doubles: player A's own shoes, as eShoe prints them. Shoes come in pairs,
+   * so this figure is always even, and by the end of a game all four players
+   * have thrown the same number.
+   */
+  playerShoes: number | null;
   /** Doubles: each partner's ringers, as eShoe's live table prints them. */
   p1RingerLines: Array<{ name: string; ringers: number }>;
   p2RingerLines: Array<{ name: string; ringers: number }>;
@@ -324,6 +330,15 @@ function toGame(pair: WirePair, p1: number, p2: number): PulledGame {
     typeof pair.p2TeamId === "number" && pair.p2TeamId > 0 ? pair.p2TeamId : 0;
   const doubles = p1TeamId > 0 || p2TeamId > 0;
   const team = teamTotals(pair);
+  // Player A's own shoes: the first player of the first team. The team figure
+  // on eShoe's info line is twice this, and dividing an odd team figure is what
+  // put odd shoe counts on the sheet.
+  const ownShoes =
+    typeof pair.p1Shoes === "number" && pair.p1Shoes > 0
+      ? pair.p1Shoes
+      : shoes > 0
+        ? shoes
+        : null;
 
   return {
     game: typeof pair.game === "number" ? pair.game : 0,
@@ -343,6 +358,7 @@ function toGame(pair: WirePair, p1: number, p2: number): PulledGame {
     p1TeamRingers: doubles && played ? team.p1 : null,
     p2TeamRingers: doubles && played ? team.p2 : null,
     teamShoes: doubles && played ? team.shoes : null,
+    playerShoes: doubles ? ownShoes : null,
     p1RingerLines: [],
     p2RingerLines: [],
   };
@@ -458,7 +474,12 @@ function doublesGame(game: PulledGame, p1: Entrant, p2: Entrant): Game {
     p2Ringers: played ? (game.p2TeamRingers ?? game.p2Ringers) : null,
     p1Lines: played ? ringerLines(p1, game.p1RingerLines) : undefined,
     p2Lines: played ? ringerLines(p2, game.p2RingerLines) : undefined,
-    shoes: game.teamShoes ?? game.shoes,
+    // The game keeps the team's shoes: player A's own count doubled, so the
+    // scores sheet shows player A's even figure and both partners share it.
+    shoes:
+      game.playerShoes !== null
+        ? game.playerShoes * 2
+        : (game.teamShoes ?? game.shoes),
     approved: game.approved,
   };
 }
