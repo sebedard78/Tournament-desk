@@ -17,7 +17,9 @@ import {
   MAX_POINTS,
   emptyClass,
   newId,
+  type Entrant,
   type Game,
+  type GameLine,
   type TeamPlayer,
   type Tournament,
   type TournamentClass,
@@ -93,6 +95,9 @@ export type PulledGame = {
   p2TeamRingers: number | null;
   /** Doubles team shoes, one figure for both teams. */
   teamShoes: number | null;
+  /** Doubles: each partner's ringers, as eShoe's live table prints them. */
+  p1RingerLines: Array<{ name: string; ringers: number }>;
+  p2RingerLines: Array<{ name: string; ringers: number }>;
 };
 
 /** One class as eShoe has it set up. */
@@ -338,7 +343,58 @@ function toGame(pair: WirePair, p1: number, p2: number): PulledGame {
     p1TeamRingers: doubles && played ? team.p1 : null,
     p2TeamRingers: doubles && played ? team.p2 : null,
     teamShoes: doubles && played ? team.shoes : null,
+    p1RingerLines: [],
+    p2RingerLines: [],
   };
+}
+
+/** One player's row on eShoe's live table: a game's shoes, ringers and score. */
+type LiveRow = { game: number; court: number; player: string; ringers: number };
+
+/**
+ * The live table, which is the one page that splits a team's ringers between
+ * the two partners. The game API carries one figure for the team.
+ */
+function parseLiveRows(html: string): LiveRow[] {
+  const rows: LiveRow[] = [];
+  for (const row of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row[1].matchAll(/<span[^>]*>&nbsp;([^<]*)<\/span>/gi)].map(
+      (cell) => text(cell[1]),
+    );
+    if (cells.length < 7) continue;
+    const game = Number(cells[1]);
+    const court = Number(cells[2]);
+    const player = cells[3];
+    const ringers = Number(cells[5]);
+    if (!player || !Number.isFinite(game)) continue;
+    rows.push({
+      game,
+      court: Number.isFinite(court) ? court : 0,
+      player,
+      ringers: Number.isFinite(ringers) ? ringers : 0,
+    });
+  }
+  return rows;
+}
+
+function sameName(a: string, b: string): boolean {
+  const clean = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  return clean(a) !== "" && clean(a) === clean(b);
+}
+
+/** Every player row eShoe prints for one class, or none when the page fails. */
+async function liveRows(
+  eventId: number,
+  eventClassId: number,
+): Promise<LiveRow[]> {
+  try {
+    const answer = await read(
+      `${WEB}/Home/FeaturedEvents/GamesInProgressPartial?EventId=${eventId}&PlayerId=0&EventClassId=${eventClassId}`,
+    );
+    return answer.ok ? parseLiveRows(answer.body) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** eShoe's doubles line: `Ringers: 16/27 Shoes: 20/40 Ringers: 16/19`. */
@@ -372,18 +428,36 @@ function teamTotals(pair: WirePair): {
  * eShoe prints the same team score on each partner's line, so adding the two
  * would double it.
  */
-function doublesGame(game: PulledGame, p1Id: string, p2Id: string): Game {
+/** One partner's ringer line, matched by name to eShoe's live table. */
+function ringerLines(
+  entrant: Entrant,
+  rows: Array<{ name: string; ringers: number }>,
+): GameLine[] | undefined {
+  const partners = entrant.partners ?? [];
+  if (partners.length === 0 || rows.length === 0) return undefined;
+  const lines = partners.map((partner) => {
+    const found = rows.find((row) => sameName(row.name, partner.name));
+    return found ? { playerId: partner.playerId, ringers: found.ringers } : null;
+  });
+  // Half a side is no split at all, so the team figure is left to speak.
+  if (lines.some((line) => line === null)) return undefined;
+  return lines as GameLine[];
+}
+
+function doublesGame(game: PulledGame, p1: Entrant, p2: Entrant): Game {
   const played = game.p1Points !== null && game.p2Points !== null;
   return {
     id: newId(),
     round: game.game,
     court: game.court,
-    p1Id,
-    p2Id,
+    p1Id: p1.id,
+    p2Id: p2.id,
     p1Points: played ? game.p1Points : null,
     p1Ringers: played ? (game.p1TeamRingers ?? game.p1Ringers) : null,
     p2Points: played ? game.p2Points : null,
     p2Ringers: played ? (game.p2TeamRingers ?? game.p2Ringers) : null,
+    p1Lines: played ? ringerLines(p1, game.p1RingerLines) : undefined,
+    p2Lines: played ? ringerLines(p2, game.p2RingerLines) : undefined,
     shoes: game.teamShoes ?? game.shoes,
     approved: game.approved,
   };
@@ -429,10 +503,14 @@ function eshoeTeamOf(
  * before the games are made.
  */
 async function classContent(
+  eventId: number,
   classId: number,
   signal?: AbortSignal,
 ): Promise<{ players: PulledPlayer[]; games: PulledGame[]; doubles: boolean }> {
-  const courtsAnswer = await read(`${API}/EventClassCourts/${classId}`, signal);
+  const [courtsAnswer, live] = await Promise.all([
+    read(`${API}/EventClassCourts/${classId}`, signal),
+    liveRows(eventId, classId),
+  ]);
   if (!courtsAnswer.ok) return { players: [], games: [], doubles: false };
   const courts = parseJson<number[]>(courtsAnswer.body) ?? [];
 
@@ -492,7 +570,31 @@ async function classContent(
     }
 
     if (typeof pair.p1PlayerId === "number" && typeof pair.p2PlayerId === "number") {
-      games.push(toGame(pair, pair.p1PlayerId, pair.p2PlayerId));
+      const game = toGame(pair, pair.p1PlayerId, pair.p2PlayerId);
+
+      // The live table lists two rows a side in doubles, so a side is split in
+      // halves and named by the partner the game API knows.
+      const onCourt = live.filter(
+        (row) => row.game === game.game && row.court === game.court,
+      );
+      if (onCourt.length > 1) {
+        const half = onCourt.length > 2 ? 2 : 1;
+        const first = onCourt.slice(0, half);
+        const second = onCourt.slice(half, half * 2);
+        const firstIsP1 = first.some((row) =>
+          sameName(row.player, pair.p1FullName ?? ""),
+        );
+        game.p1RingerLines = (firstIsP1 ? first : second).map((row) => ({
+          name: row.player,
+          ringers: row.ringers,
+        }));
+        game.p2RingerLines = (firstIsP1 ? second : first).map((row) => ({
+          name: row.player,
+          ringers: row.ringers,
+        }));
+      }
+
+      games.push(game);
     }
   }
 
@@ -554,7 +656,7 @@ export async function pullSetup(
           : null;
       const content =
         typeof entry.eventClassId === "number"
-          ? await classContent(entry.eventClassId, signal).catch(() => ({
+          ? await classContent(Number(id), entry.eventClassId, signal).catch(() => ({
               players: [],
               games: [],
               doubles: false,
@@ -638,10 +740,10 @@ export function mergePulledScores(
     if (source.doubles) {
       const doubled: TournamentClass = { ...klass, format: "doubles" };
       const byPlayer = teamIdsByPlayer(source.games);
-      const teamToEntrant = new Map<number, string>();
+      const teamToEntrant = new Map<number, Entrant>();
       for (const entrant of klass.entrants) {
         const team = eshoeTeamOf(entrant.partners, byPlayer);
-        if (team !== null) teamToEntrant.set(team, entrant.id);
+        if (team !== null) teamToEntrant.set(team, entrant);
       }
 
       const pairKey = (a: string, b: string) => [a, b].sort().join("|");
@@ -657,11 +759,11 @@ export function mergePulledScores(
       for (const game of source.games) {
         const first = teamToEntrant.get(game.p1TeamId);
         const second = teamToEntrant.get(game.p2TeamId);
-        if (!first || !second || first === second) {
+        if (!first || !second || first.id === second.id) {
           merged.skipped += 1;
           continue;
         }
-        const index = byPair.get(pairKey(first, second))?.shift();
+        const index = byPair.get(pairKey(first.id, second.id))?.shift();
         const brought = doublesGame(game, first, second);
         if (index === undefined) {
           games.push(brought);
@@ -673,9 +775,9 @@ export function mergePulledScores(
         const next = { ...current };
         let changed = false;
 
-        if (current.p1Id !== first) {
-          next.p1Id = first;
-          next.p2Id = second;
+        if (current.p1Id !== first.id) {
+          next.p1Id = first.id;
+          next.p2Id = second.id;
           next.p1Points = current.p2Points;
           next.p1Ringers = current.p2Ringers;
           next.p1Lines = current.p2Lines;
@@ -701,6 +803,9 @@ export function mergePulledScores(
             next.p1Ringers = brought.p1Ringers;
             next.p2Points = brought.p2Points;
             next.p2Ringers = brought.p2Ringers;
+            // eShoe's live table splits each team's ringers per partner.
+            if (brought.p1Lines) next.p1Lines = brought.p1Lines;
+            if (brought.p2Lines) next.p2Lines = brought.p2Lines;
             changed = true;
           }
         }
@@ -972,20 +1077,20 @@ export function withPulledSetup(
       const doubled: TournamentClass = { ...klass, format: "doubles" };
       if (!held) return doubled;
       const byPlayer = teamIdsByPlayer(entry.games);
-      const teamToEntrant = new Map<number, string>();
+      const teamToEntrant = new Map<number, Entrant>();
       for (const entrant of held.entrants) {
         const team = eshoeTeamOf(entrant.partners, byPlayer);
-        if (team !== null) teamToEntrant.set(team, entrant.id);
+        if (team !== null) teamToEntrant.set(team, entrant);
       }
       const seen = new Set<string>();
       const games = entry.games.flatMap((game) => {
-        const p1Id = teamToEntrant.get(game.p1TeamId);
-        const p2Id = teamToEntrant.get(game.p2TeamId);
-        if (!p1Id || !p2Id || p1Id === p2Id) return [];
-        const key = `${game.game}-${p1Id}-${p2Id}`;
+        const p1 = teamToEntrant.get(game.p1TeamId);
+        const p2 = teamToEntrant.get(game.p2TeamId);
+        if (!p1 || !p2 || p1.id === p2.id) return [];
+        const key = `${game.game}-${p1.id}-${p2.id}`;
         if (seen.has(key)) return [];
         seen.add(key);
-        return [doublesGame(game, p1Id, p2Id)];
+        return [doublesGame(game, p1, p2)];
       });
       return { ...doubled, entrants: held.entrants, games };
     }

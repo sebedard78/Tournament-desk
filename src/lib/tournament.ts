@@ -93,10 +93,14 @@ export type Entrant = {
   partners?: TeamPlayer[];
 };
 
-/** One partner's own score in a doubles game. */
+/**
+ * One partner's ringers in a doubles game.
+ *
+ * Points are the team's, as eShoe keeps them, so only ringers are split: each
+ * partner's ringers add up to the team's ringers.
+ */
 export type GameLine = {
   playerId: number;
-  points: number | null;
   ringers: number | null;
 };
 
@@ -113,9 +117,8 @@ export type Game = {
   p2Points: number | null;
   p2Ringers: number | null;
   /**
-   * Doubles: each partner's own points and ringers, as eShoe takes them. The
-   * side's points and ringers above are their sum, so the standings, the sheets
-   * and the results read a game the same way for singles and for doubles.
+   * Doubles: each partner's own ringers, as eShoe prints them. The side's
+   * ringers above are their sum, and its points are the team's score.
    */
   p1Lines?: GameLine[];
   p2Lines?: GameLine[];

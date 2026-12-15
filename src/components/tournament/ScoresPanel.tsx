@@ -85,7 +85,7 @@ export function ScoresPanel({
     });
   };
 
-  /** One side's partners, as lines with nothing typed on them yet. */
+  /** One side's partners, as ringer lines with nothing typed on them yet. */
   const sideLines = (game: Game, side: "p1" | "p2"): GameLine[] => {
     const stored = side === "p1" ? game.p1Lines : game.p2Lines;
     if (stored && stored.length > 0) return stored;
@@ -99,21 +99,19 @@ export function ScoresPanel({
         : [{ playerId: entrant?.playerId ?? 0, name: entrant?.name ?? "" }];
     return rows.map((partner) => ({
       playerId: partner.playerId,
-      points: null,
       ringers: null,
     }));
   };
 
   /**
-   * Type one partner's score. The side's points and ringers are the sum of its
-   * partners, and stay empty until every partner has both figures, so a
-   * half-typed game does not count in the standings.
+   * Type one partner's ringers. The team's ringers are the sum of its partners,
+   * and stay empty until every partner has a figure, so a half-typed game does
+   * not count in the standings. Points stay the team's own score.
    */
   const setLine = (
     gameId: string,
     side: "p1" | "p2",
     playerId: number,
-    field: "points" | "ringers",
     raw: string,
   ) => {
     onChange({
@@ -121,30 +119,15 @@ export function ScoresPanel({
       games: klass.games.map((game) => {
         if (game.id !== gameId) return game;
         const lines = sideLines(game, side).map((line) =>
-          line.playerId === playerId
-            ? { ...line, [field]: readScore(raw) }
-            : line,
+          line.playerId === playerId ? { ...line, ringers: readScore(raw) } : line,
         );
-        const complete = lines.every(
-          (line) => line.points !== null && line.ringers !== null,
-        );
-        const sum = (key: "points" | "ringers") =>
-          complete
-            ? lines.reduce((total, line) => total + (line[key] ?? 0), 0)
-            : null;
+        const complete = lines.every((line) => line.ringers !== null);
+        const ringers = complete
+          ? lines.reduce((total, line) => total + (line.ringers ?? 0), 0)
+          : null;
         return side === "p1"
-          ? {
-              ...game,
-              p1Lines: lines,
-              p1Points: sum("points"),
-              p1Ringers: sum("ringers"),
-            }
-          : {
-              ...game,
-              p2Lines: lines,
-              p2Points: sum("points"),
-              p2Ringers: sum("ringers"),
-            };
+          ? { ...game, p1Lines: lines, p1Ringers: ringers }
+          : { ...game, p2Lines: lines, p2Ringers: ringers };
       }),
     });
   };
@@ -239,51 +222,46 @@ export function ScoresPanel({
           <TableBody>
             {klass.games.map((game) => {
               /**
-               * One score cell: a box a player in singles, a box for each partner
-               * in doubles. A doubles score that came from eShoe as one team total
-               * stays on show under the boxes until the partners are typed.
+               * One score cell. Points are the team's score, on either sheet. In
+               * doubles the ringers are typed for each partner, and a team figure
+               * that came from eShoe stays on show until the partners are typed.
                */
               const scoreCell = (side: "p1" | "p2", field: "points" | "ringers") => {
-                const lines = doubles ? sideLines(game, side) : [];
-                const stored =
-                  side === "p1" ? game.p1Lines?.length ?? 0 : game.p2Lines?.length ?? 0;
                 const points = side === "p1" ? game.p1Points : game.p2Points;
                 const ringers = side === "p1" ? game.p1Ringers : game.p2Ringers;
+                const split = doubles && field === "ringers";
+                const stored =
+                  side === "p1" ? game.p1Lines?.length ?? 0 : game.p2Lines?.length ?? 0;
 
                 return (
-                  <TableCell className="align-top">
-                    {doubles ? (
+                  <TableCell className={split ? "align-top" : undefined}>
+                    {split ? (
                       <div className="space-y-1">
-                        {lines.map((line) => {
+                        {sideLines(game, side).map((line) => {
                           const who = peopleNames.get(line.playerId) ?? "Partner";
                           return (
                             <Input
                               key={line.playerId}
                               type="number"
                               min={0}
-                              max={field === "points" ? cap : undefined}
                               inputMode="numeric"
-                              value={line[field] ?? ""}
+                              value={line.ringers ?? ""}
                               onChange={(event) =>
                                 setLine(
                                   game.id,
                                   side,
                                   line.playerId,
-                                  field,
                                   event.target.value,
                                 )
                               }
                               className="h-7 w-16 tabular-nums"
-                              aria-label={`Game ${game.round} ${who} ${field}`}
+                              aria-label={`Game ${game.round} ${who} ringers`}
                             />
                           );
                         })}
-                        {field === "points" &&
-                        stored === 0 &&
-                        (points !== null || ringers !== null) ? (
+                        {stored === 0 && ringers !== null ? (
                           <p className="text-[10px] leading-4 text-muted-foreground">
-                            eShoe team total: {points ?? "–"} pts ·{" "}
-                            {ringers ?? "–"} rgrs
+                            eShoe team: {ringers} rgrs
                           </p>
                         ) : null}
                       </div>
@@ -309,9 +287,9 @@ export function ScoresPanel({
                         }
                         className="h-8 w-16 tabular-nums"
                         aria-label={
-                          side === "p1"
-                            ? `First player ${field}`
-                            : `Second player ${field}`
+                          doubles
+                            ? `${side === "p1" ? "First" : "Second"} team ${field}`
+                            : `${side === "p1" ? "First" : "Second"} player ${field}`
                         }
                       />
                     )}
@@ -382,7 +360,7 @@ export function ScoresPanel({
 
       <p className="text-[11px] leading-5 text-muted-foreground">
         {doubles
-          ? "Type points and ringers for each partner, as eShoe takes them. A team's points and ringers are the sum of its partners, and a score counts in the standings as soon as every partner has both figures."
+          ? "Points are the team's score, as eShoe keeps them. Type the ringers for each partner: they add up to the team's ringers, and a game counts in the standings once both teams have points and every partner has a ringer figure."
           : "A score counts in the standings as soon as both players have points and ringers."}{" "}
         Final only marks the sheet as signed off. A shoes box left empty on a
         class with no limit leaves that game out of ringer percentage, because
