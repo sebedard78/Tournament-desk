@@ -14,7 +14,9 @@ import {
   MAX_POINTS,
   gameProblems,
   gameShoes,
+  gameShoesFromPlayer,
   isDoubles,
+  playerShoes,
   maxPoints,
   scoredGames,
   type Game,
@@ -39,6 +41,8 @@ function readScore(raw: string): number | null {
  *
  * Shoes sit on the game, not on a side. The class setting fills the box in; a
  * class with no shoe limit leaves it open, so the game records what was pitched.
+ * In doubles the box shows and takes one player's shoes: all four players throw
+ * the same number, so the game keeps double that figure as the team's shoes.
  */
 export function ScoresPanel({
   klass,
@@ -75,12 +79,14 @@ export function ScoresPanel({
 
   const setShoes = (gameId: string, raw: string) => {
     const value = readScore(raw);
+    const shoes = gameShoesFromPlayer(
+      value && value > 0 ? value : null,
+      doubles,
+    );
     onChange({
       ...klass,
       games: klass.games.map((game) =>
-        game.id === gameId
-          ? { ...game, shoes: value && value > 0 ? value : null }
-          : game,
+        game.id === gameId ? { ...game, shoes } : game,
       ),
     });
   };
@@ -169,7 +175,7 @@ export function ScoresPanel({
             {scored} of {klass.games.length} games scored.{" "}
             {klass.shoes === null
               ? "No shoe limit: write in the shoes each game pitched."
-              : `${klass.shoes} shoes a game.`}{" "}
+              : `${playerShoes(klass.shoes, doubles)} shoes a game.`}{" "}
             {doubles
               ? `A team can score past ${MAX_POINTS} points in doubles; ${cap} is the cap.`
               : `${MAX_POINTS} points to win.`}
@@ -312,7 +318,9 @@ export function ScoresPanel({
                       max={100}
                       inputMode="numeric"
                       placeholder="—"
-                      value={game.shoes ?? klass.shoes ?? ""}
+                      value={
+                        playerShoes(gameShoes(game, klass), doubles) ?? ""
+                      }
                       onChange={(event) => setShoes(game.id, event.target.value)}
                       className="h-8 w-16 tabular-nums"
                       aria-label={`Game ${game.round} shoes pitched`}

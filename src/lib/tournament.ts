@@ -622,6 +622,31 @@ export function gameShoes(
   return game.shoes ?? klass.shoes;
 }
 
+/**
+ * The shoes one player pitches in a game. A doubles team's shoes are shared
+ * between its two partners, so the scores sheet shows one player's figure.
+ */
+export function playerShoes(
+  shoes: number | null,
+  doubles: boolean,
+): number | null {
+  if (shoes === null) return null;
+  return doubles ? Math.round(shoes / 2) : shoes;
+}
+
+/**
+ * The team figure a game keeps, from the one player's shoes typed on the
+ * scores sheet. All four players in a doubles game throw the same number, so
+ * a typed 20 is 20 for every player and 40 for each team.
+ */
+export function gameShoesFromPlayer(
+  shoes: number | null,
+  doubles: boolean,
+): number | null {
+  if (shoes === null) return null;
+  return doubles ? shoes * 2 : shoes;
+}
+
 /** Why a game's score cannot stand, as short sentences for the row. */
 export function gameProblems(
   game: Game,
