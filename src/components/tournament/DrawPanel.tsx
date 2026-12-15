@@ -126,12 +126,10 @@ export function DrawPanel({
     toast.success("Draw built", {
       description: `${klass.entrants.length} ${unit}s, ${rounds} round${rounds === 1 ? "" : "s"}, ${games.length} game${games.length === 1 ? "" : "s"}.`,
     });
-    // Doubles games are made in eShoe; the desk keeps its own draw and takes
-    // the team scores from eShoe on a refresh.
-    if (doubles) {
-      setEshoeNote("Doubles: the desk keeps this draw. Make the doubles games in eShoe.");
-      return;
-    }
+    // eShoe makes the games for the class from the players it has there. In
+    // doubles its players carry their team, so the games it makes are team
+    // games. It pairs the class in its own order, and a refresh brings those
+    // games and their numbers back here.
     void sendToEshoe(games, false);
   };
 
@@ -170,14 +168,12 @@ export function DrawPanel({
             {games > 0 ? ` · ${games} games, ${scored} scored` : ""}
           </p>
           <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-            {doubles
-              ? eshoeNote ||
-                "Doubles: the desk keeps this draw. Make the doubles games in eShoe."
-              : !eventId
-                ? "Set the eShoe event id on Setup to send the draw to eShoe."
-                : sending
-                  ? "Sending the games to eShoe."
-                  : eshoeNote || "Building the draw makes the same games in eShoe."}
+            {!eventId
+              ? "Set the eShoe event id on Setup to send the draw to eShoe."
+              : sending
+                ? "Sending the games to eShoe."
+                : eshoeNote ||
+                  `Building the draw makes the same games in eShoe${doubles ? ", one game for each pair of teams" : ""}.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -208,7 +204,7 @@ export function DrawPanel({
               Clear draw
             </Button>
           ) : null}
-          {games > 0 && eventId && !doubles ? (
+          {games > 0 && eventId ? (
             <Button
               size="sm"
               variant="outline"
