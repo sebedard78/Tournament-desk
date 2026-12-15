@@ -282,7 +282,8 @@ export function ScoresPanel({
                         stored === 0 &&
                         (points !== null || ringers !== null) ? (
                           <p className="text-[10px] leading-4 text-muted-foreground">
-                            eShoe: {points ?? "–"} pts · {ringers ?? "–"} rgrs
+                            eShoe team total: {points ?? "–"} pts ·{" "}
+                            {ringers ?? "–"} rgrs
                           </p>
                         ) : null}
                       </div>
