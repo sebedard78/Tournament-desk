@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Lock, LockOpen, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/eshoeEvent";
 import type { Tournament } from "@/lib/tournament";
 import { useMergeScores, usePullIntoBook } from "@/lib/tournamentStore";
+import { cn } from "@/lib/utils";
 
 /** What one side of the comparison holds: players in classes and games scored. */
 type Counts = { players: number; scored: number };
@@ -69,6 +71,10 @@ function countPulled(pulled: PulledSetup, signed?: PulledSigned): Counts {
  * eShoe is the record for the scores, so a score only refresh takes the points
  * and ringers eShoe has and never blanks a local score that has not been sent.
  * A game eShoe has that the book does not is added with its score.
+ *
+ * The auto refresh checkbox does a score only refresh every 30 seconds. It
+ * never replaces the whole copy and never opens the dialog, so the entries and
+ * the class settings stay as the director has them here.
  */
 export function RefreshFromEshoe({
   tournament,
@@ -80,6 +86,8 @@ export function RefreshFromEshoe({
   const pullIntoBook = usePullIntoBook();
   const mergeScores = useMergeScores();
   const [busy, setBusy] = useState(false);
+  const [auto, setAuto] = useState(false);
+  const lastError = useRef<string | null>(null);
   const [pending, setPending] = useState<{
     pulled: PulledSetup;
     signed?: PulledSigned;
@@ -157,6 +165,52 @@ export function RefreshFromEshoe({
     }
   };
 
+  // Auto refresh: scores only, every 30 seconds. A tick that finds nothing new
+  // stays quiet, and a failure is named once until it changes.
+  useEffect(() => {
+    if (!auto) return;
+    const eventId = tournament.eshoeEventId.trim();
+    if (!eventId) return;
+
+    let stopped = false;
+    let running = false;
+
+    const tick = async () => {
+      if (running || stopped) return;
+      running = true;
+      try {
+        const pulled = await pullSetup(eventId);
+        if (stopped) return;
+        const merged = mergeScores(tournament.id, pulled);
+        lastError.current = null;
+        if (merged && (merged.updated > 0 || merged.added > 0)) {
+          toast(
+            merged.updated === 0
+              ? `Scores refreshed from eShoe — ${merged.added} game${merged.added === 1 ? "" : "s"} added.`
+              : `Scores refreshed from eShoe — ${merged.updated} game${merged.updated === 1 ? "" : "s"} updated${merged.added > 0 ? `, ${merged.added} added` : ""}.`,
+          );
+        }
+      } catch (error) {
+        if (stopped) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (lastError.current !== message) {
+          lastError.current = message;
+          toast.error(message);
+        }
+      } finally {
+        running = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 30_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [auto, tournament.eshoeEventId, tournament.id, mergeScores]);
+
+  const hasEventId = tournament.eshoeEventId.trim() !== "";
+
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -194,6 +248,33 @@ export function RefreshFromEshoe({
           )}
           {tournament.locked ? "Entries locked" : "Lock entries"}
         </Button>
+
+        <div
+          className="flex items-center gap-2"
+          title={
+            hasEventId
+              ? "Refresh the scores from eShoe every 30 seconds. Entries and class settings stay as they are."
+              : "Add the eShoe event id on the Send tab to refresh scores."
+          }
+        >
+          <Checkbox
+            id="auto-refresh-scores"
+            checked={auto}
+            onCheckedChange={(checked) => setAuto(checked === true)}
+            disabled={!hasEventId}
+            aria-label="Auto refresh scores every 30 seconds"
+          />
+          <label
+            htmlFor="auto-refresh-scores"
+            className={cn(
+              "cursor-pointer text-[11px] uppercase tracking-[0.14em]",
+              auto ? "text-foreground" : "text-muted-foreground",
+              !hasEventId && "cursor-not-allowed opacity-50",
+            )}
+          >
+            Auto refresh scores (30s)
+          </label>
+        </div>
       </div>
 
       <Dialog

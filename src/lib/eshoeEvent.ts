@@ -711,6 +711,8 @@ export type ScoreMerge = {
   added: number;
   /** Games skipped because a player in them is not in the book. */
   skipped: number;
+  /** True when anything changed, including a class that turned doubles. */
+  changed: boolean;
 };
 
 /**
@@ -726,7 +728,13 @@ export function mergePulledScores(
   tournament: Tournament,
   pulled: PulledSetup,
 ): { tournament: Tournament; merged: ScoreMerge } {
-  const merged: ScoreMerge = { classes: 0, updated: 0, added: 0, skipped: 0 };
+  const merged: ScoreMerge = {
+    classes: 0,
+    updated: 0,
+    added: 0,
+    skipped: 0,
+    changed: false,
+  };
 
   const classes: TournamentClass[] = tournament.classes.map((klass) => {
     const source = pulled.classes.find(
@@ -739,6 +747,7 @@ export function mergePulledScores(
     // either partner's card.
     if (source.doubles) {
       const doubled: TournamentClass = { ...klass, format: "doubles" };
+      if (klass.format !== "doubles") merged.changed = true;
       const byPlayer = teamIdsByPlayer(source.games);
       const teamToEntrant = new Map<number, Entrant>();
       for (const entrant of klass.entrants) {
@@ -768,6 +777,7 @@ export function mergePulledScores(
         if (index === undefined) {
           games.push(brought);
           merged.added += 1;
+          merged.changed = true;
           continue;
         }
 
@@ -830,6 +840,7 @@ export function mergePulledScores(
         if (changed) {
           games[index] = next;
           merged.updated += 1;
+          merged.changed = true;
         }
       }
 
@@ -884,6 +895,7 @@ export function mergePulledScores(
           approved: game.approved,
         });
         merged.added += 1;
+        merged.changed = true;
         continue;
       }
 

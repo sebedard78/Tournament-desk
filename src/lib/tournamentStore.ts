@@ -90,12 +90,18 @@ function changeTournament(
   id: string,
   update: (tournament: Tournament) => Tournament,
 ) {
-  const next = read().map((tournament) =>
-    tournament.id === id
-      ? { ...update(tournament), updatedAt: Date.now() }
-      : tournament,
-  );
-  write(next);
+  let changed = false;
+  const next = read().map((tournament) => {
+    if (tournament.id !== id) return tournament;
+    const updated = update(tournament);
+    // A change that keeps the same copy is no change at all: the book is not
+    // written and its stamp stays, so an auto refresh that finds nothing new
+    // does not look like an edit.
+    if (updated === tournament) return tournament;
+    changed = true;
+    return { ...updated, updatedAt: Date.now() };
+  });
+  if (changed) write(next);
 }
 
 /** One tournament, with an edit function that never loses a field. */
@@ -182,7 +188,8 @@ export function useMergeScores() {
     changeTournament(id, (tournament) => {
       const result = mergePulledScores(tournament, pulled);
       merged = result.merged;
-      return result.tournament;
+      // Nothing new from eShoe leaves the book untouched, stamp included.
+      return result.merged.changed ? result.tournament : tournament;
     });
     return merged;
   }, []);
