@@ -74,6 +74,8 @@ export type TeamPlayer = {
   playerId: number;
   name: string;
   entryPct: number;
+  /** eShoe division, as the player card gave it. */
+  division?: string;
 };
 
 /** One player in one class. Nothing here comes from a stored profile. */
@@ -235,11 +237,18 @@ export function teamEntrant(input: {
   const partners = [...input.partners].sort(
     (a, b) => b.entryPct - a.entryPct || a.name.localeCompare(b.name),
   );
+  const partnerDivisions = [
+    ...new Set(
+      partners
+        .map((player) => player.division?.trim() ?? "")
+        .filter(Boolean),
+    ),
+  ];
   return {
     id: newId(),
     playerId: partners[0]?.playerId ?? 0,
     name: input.name.trim(),
-    division: input.division ?? "",
+    division: input.division?.trim() || partnerDivisions.join(" / "),
     entryPct: teamEntryPct(partners),
     seed: input.seed ?? 0,
     paid: input.paid ?? false,

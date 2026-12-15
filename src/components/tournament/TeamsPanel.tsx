@@ -38,7 +38,12 @@ function suggestedName(first: PlayerCard | null, second: PlayerCard | null): str
 }
 
 function toPartner(card: PlayerCard): TeamPlayer {
-  return { playerId: card.playerId, name: card.name, entryPct: card.entryPct };
+  return {
+    playerId: card.playerId,
+    name: card.name,
+    entryPct: card.entryPct,
+    division: card.division || undefined,
+  };
 }
 
 /**

@@ -26,7 +26,9 @@ import {
  *
  * The cards follow HSMaster: a card is one player's schedule, four cards print
  * on a landscape page and the director cuts them apart with scissors, so each
- * card carries the tournament name and the class by itself.
+ * card carries the tournament name and the class by itself. The type and rows
+ * shrink as a class gets more games so every card still fits its quarter of
+ * the page.
  */
 export type PrintJob =
   | { kind: "lineup" }
@@ -52,6 +54,46 @@ function classMeta(klass: TournamentClass): string {
     klass.timeOfPlay?.trim() ? `plays ${klass.timeOfPlay.trim()}` : "",
   ];
   return parts.filter(Boolean).join(" · ");
+}
+
+/** eShoe's division codes, as its pages print the names. */
+const DIVISION_NAMES: Record<string, string> = {
+  AM: "Men",
+  AW: "Women",
+  AX: "Exempt",
+  CA: "Cadets",
+  CB: "Cadet Boys",
+  CG: "Cadet Girls",
+  EM: "Elder Men",
+  EW: "Elder Women",
+  JB: "Junior Boys",
+  JG: "Junior Girls",
+  JR: "Juniors",
+  MX: "Mixed",
+  NN: "Any",
+  "1": "Any",
+  SM: "Senior Men",
+  SW: "Senior Women",
+};
+
+/**
+ * The division a lineup row shows. A doubles team takes its partners'
+ * divisions first, then falls back to the class division, because a team made
+ * before the partners kept a division has no division of its own.
+ */
+function lineupDivision(entrant: Entrant, klass: TournamentClass): string {
+  const own = entrant.division?.trim();
+  if (own) return own;
+  const partnerDivisions = [
+    ...new Set(
+      (entrant.partners ?? [])
+        .map((partner) => partner.division?.trim() ?? "")
+        .filter(Boolean),
+    ),
+  ];
+  if (partnerDivisions.length > 0) return partnerDivisions.join(" / ");
+  const code = klass.division?.trim().toUpperCase() ?? "";
+  return DIVISION_NAMES[code] ?? code;
 }
 
 function Head({
@@ -112,7 +154,14 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
                 : ""}
             </h2>
             <span className="text-[13px] uppercase tracking-[0.14em]">
-              {klass.entrants.length} players
+              {klass.entrants.length}{" "}
+              {isDoubles(klass)
+                ? klass.entrants.length === 1
+                  ? "team"
+                  : "teams"
+                : klass.entrants.length === 1
+                  ? "player"
+                  : "players"}
             </span>
           </div>
           <p className="text-[14px]">{classMeta(klass)}</p>
@@ -120,37 +169,68 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
           {klass.entrants.length === 0 ? (
             <p className="mt-2 text-[14px] italic">No players in this class.</p>
           ) : (
-            <table className="mt-2 w-full border-collapse text-[17px]">
+            <table className="mt-2 w-full table-fixed border-collapse text-[17px]">
+              <colgroup>
+                <col style={{ width: "9%" }} />
+                <col style={{ width: "27%" }} />
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "18%" }} />
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "14%" }} />
+              </colgroup>
               <thead>
-                <tr className={`border-y ${RULE} text-left uppercase tracking-[0.1em]`}>
-                  <th className="w-[64px] py-2 pr-2">Seed</th>
-                  <th className="py-2 pr-2">{isDoubles(klass) ? "Team" : "Player"}</th>
-                  <th className="py-2 pr-2">Division</th>
-                  <th className="w-[76px] py-2 pr-2">eShoe</th>
-                  <th className="w-[100px] py-2 pr-2 text-right">Entry %</th>
-                  <th className="w-[60px] py-2 text-center">Paid</th>
+                <tr className={`border-y ${RULE} text-left text-[14px] uppercase tracking-[0.08em]`}>
+                  <th className="py-2.5 pl-2 pr-2">Seed</th>
+                  <th className="py-2.5 pr-2">{isDoubles(klass) ? "Team" : "Player"}</th>
+                  <th className="py-2.5 pr-2">Division</th>
+                  <th className="py-2.5 pr-2">eShoe</th>
+                  <th className="py-2.5 pr-2 text-right">Entry %</th>
+                  <th className="py-2.5 pr-2 text-center">Paid</th>
                 </tr>
               </thead>
               <tbody>
-                {klass.entrants.map((entrant) => (
-                  <tr key={entrant.id} className={`border-b ${RULE}`}>
-                    <td className="py-2.5 pr-2 tabular-nums">{entrant.seed}</td>
-                    <td className="py-2.5 pr-2 font-medium">
-                      {entrant.name}
-                      {entrant.partners?.length ? (
-                        <span className="block text-[12px] font-normal">
-                          {partnersLabel(entrant)}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="py-2.5 pr-2">{entrant.division || "—"}</td>
-                    <td className="py-2.5 pr-2 tabular-nums">{entrant.playerId}</td>
-                    <td className="py-2.5 pr-2 text-right tabular-nums">
-                      {entrant.entryPct.toFixed(2)}
-                    </td>
-                    <td className="py-2.5 text-center">{entrant.paid ? "✓" : ""}</td>
-                  </tr>
-                ))}
+                {klass.entrants.map((entrant, index) => {
+                  const partners = entrant.partners ?? [];
+                  const doubles = isDoubles(klass);
+                  return (
+                    <tr key={entrant.id} className={`border-b ${RULE}`}>
+                      <td className="py-3 pl-2 pr-2 tabular-nums">
+                        {entrant.seed || index + 1}
+                      </td>
+                      <td className="py-3 pr-2 font-medium">
+                        {entrant.name}
+                        {partners.length ? (
+                          <span className="block text-[12px] font-normal">
+                            {partnersLabel(entrant)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-3 pr-2">
+                        {lineupDivision(entrant, klass) || "—"}
+                      </td>
+                      <td className="py-3 pr-2 tabular-nums">
+                        {doubles && partners.length > 0 ? (
+                          partners.map((partner) => (
+                            <span
+                              key={partner.playerId}
+                              className="block leading-tight"
+                            >
+                              {partner.playerId}
+                            </span>
+                          ))
+                        ) : (
+                          entrant.playerId
+                        )}
+                      </td>
+                      <td className="py-3 pr-2 text-right tabular-nums">
+                        {entrant.entryPct.toFixed(2)}
+                      </td>
+                      <td className="py-3 pr-2 text-center">
+                        {entrant.paid ? "✓" : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -181,6 +261,110 @@ function gamesFor(klass: TournamentClass, entrantId: string): Game[] {
     .sort((a, b) => a.round - b.round || a.court - b.court);
 }
 
+/** How large the type and rows are on a card, by the most games a card has. */
+type CardScale = {
+  cell: string;
+  header: string;
+  name: string;
+  partner: string;
+  meta: string;
+  bar: string;
+  footer: string;
+  headerPad: string;
+  won: string;
+  maxBox: string;
+};
+
+/**
+ * A card holds a whole round robin, so a bigger class means more games per
+ * card. The type and boxes step down as the games grow so four cards always
+ * fit the landscape page; small classes get the biggest type.
+ */
+function cardScale(maxGames: number, doubles: boolean): CardScale {
+  if (maxGames <= 4) {
+    return {
+      cell: "text-[18px]",
+      header: doubles ? "text-[10px]" : "text-[11px]",
+      name: "text-[21px]",
+      partner: "text-[12px]",
+      meta: "text-[12px]",
+      bar: "text-[12px] py-1",
+      footer: "text-[11px] py-1",
+      headerPad: "py-1",
+      won: "text-[19px]",
+      maxBox: "max-h-16",
+    };
+  }
+  if (maxGames <= 6) {
+    return {
+      cell: "text-[17px]",
+      header: doubles ? "text-[10px]" : "text-[11px]",
+      name: "text-[20px]",
+      partner: "text-[12px]",
+      meta: "text-[12px]",
+      bar: "text-[11px] py-1",
+      footer: "text-[11px] py-1",
+      headerPad: "py-1",
+      won: "text-[18px]",
+      maxBox: "max-h-14",
+    };
+  }
+  if (maxGames <= 8) {
+    return {
+      cell: "text-[15px]",
+      header: doubles ? "text-[9px]" : "text-[10px]",
+      name: "text-[18px]",
+      partner: "text-[11px]",
+      meta: "text-[11px]",
+      bar: "text-[11px] py-0.5",
+      footer: "text-[10px] py-0.5",
+      headerPad: "py-0.5",
+      won: "text-[16px]",
+      maxBox: "max-h-12",
+    };
+  }
+  if (maxGames <= 10) {
+    return {
+      cell: "text-[13px]",
+      header: doubles ? "text-[8px]" : "text-[9px]",
+      name: "text-[16px]",
+      partner: "text-[10px]",
+      meta: "text-[10px]",
+      bar: "text-[10px] py-0.5",
+      footer: "text-[9px] py-0.5",
+      headerPad: "py-0.5",
+      won: "text-[14px]",
+      maxBox: "max-h-10",
+    };
+  }
+  if (maxGames <= 12) {
+    return {
+      cell: "text-[11px]",
+      header: doubles ? "text-[7px]" : "text-[8px]",
+      name: "text-[15px]",
+      partner: "text-[9px]",
+      meta: "text-[9px]",
+      bar: "text-[9px] py-0.5",
+      footer: "text-[8px] py-0.5",
+      headerPad: "py-[2px]",
+      won: "text-[12px]",
+      maxBox: "max-h-8",
+    };
+  }
+  return {
+    cell: "text-[9px]",
+    header: "text-[7px]",
+    name: "text-[13px]",
+    partner: "text-[8px]",
+    meta: "text-[8px]",
+    bar: "text-[8px] py-0.5",
+    footer: "text-[7px] py-0.5",
+    headerPad: "py-[1px]",
+    won: "text-[10px]",
+    maxBox: "max-h-6",
+  };
+}
+
 /**
  * One player's round robin card: the games they play, the court, the opponent
  * and a box for the score and the ringers. Blank boxes because the card goes
@@ -190,10 +374,12 @@ function PlayerCard({
   tournament,
   klass,
   entrant,
+  scale,
 }: {
   tournament: Tournament;
   klass: TournamentClass;
   entrant: Entrant;
+  scale: CardScale;
 }) {
   const handicap = handicapPoints(entrant.entryPct, classBase(klass), klass.handicapPct);
   const games = gamesFor(klass, entrant.id);
@@ -203,39 +389,35 @@ function PlayerCard({
   const columns = doubles
     ? "34px 26px minmax(0, 1fr) 64px 64px 58px 58px 38px"
     : "34px 26px minmax(0, 1fr) 66px 66px 62px 38px";
-  const cellText =
-    games.length > 12
-      ? "text-[10px]"
-      : games.length > 8
-        ? "text-[12px]"
-        : "text-[16px]";
-  const headerText = doubles
-    ? games.length > 8
-      ? "text-[8px]"
-      : "text-[10px]"
-    : games.length > 8
-      ? "text-[9px]"
-      : "text-[11px]";
   const scoreCell = (key: string) => (
     <div key={key} className="flex items-center px-1 py-0.5">
-      <span className={`block h-full max-h-12 w-full border ${RULE}`} />
+      <span
+        className={`block h-full w-full border ${RULE} ${scale.maxBox}`}
+      />
     </div>
   );
 
   return (
-    <div className={`print-card card-half border-2 ${RULE}`}>
+    <div
+      className={`print-card card-half border-2 ${RULE}`}
+      style={{ height: "93mm" }}
+    >
       <div
-        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2.5 py-1 text-[12px] uppercase tracking-[0.12em]`}
+        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2.5 uppercase tracking-[0.12em] ${scale.bar}`}
       >
         <span className="truncate font-semibold">{tournament.name}</span>
         <span className="shrink-0">Class {klass.name}</span>
       </div>
 
       <div className="flex items-end justify-between gap-2 px-2.5 pb-1 pt-1.5">
-        <p className="min-w-0 flex-1 text-[19px] font-semibold leading-tight">
+        <p
+          className={`min-w-0 flex-1 font-semibold leading-tight ${scale.name}`}
+        >
           <span className="block truncate">{entrant.name}</span>
           {entrant.partners?.length ? (
-            <span className="block truncate text-[12px] font-normal leading-tight">
+            <span
+              className={`block truncate font-normal leading-tight ${scale.partner}`}
+            >
               {entrant.partners
                 .map(
                   (partner, index) =>
@@ -245,7 +427,9 @@ function PlayerCard({
             </span>
           ) : null}
         </p>
-        <p className="flex shrink-0 gap-2 text-[12px] tabular-nums">
+        <p
+          className={`flex shrink-0 gap-2 tabular-nums ${scale.meta}`}
+        >
           <span>#{entrant.seed}</span>
           <span>{entrant.entryPct.toFixed(2)}%</span>
           <span>{handicap > 0 ? `Hcp +${handicap}` : "Scratch"}</span>
@@ -257,31 +441,33 @@ function PlayerCard({
           No games yet: build the draw.
         </p>
       ) : (
-        <div className={`flex min-h-0 flex-1 flex-col ${cellText}`}>
+        <div className={`flex min-h-0 flex-1 flex-col ${scale.cell}`}>
           <div
-            className={`grid border-y ${RULE} leading-[1.1] uppercase tracking-[0.04em] ${headerText}`}
+            className={`grid border-y ${RULE} leading-[1.1] uppercase tracking-[0.04em] ${scale.header}`}
             style={{ gridTemplateColumns: columns }}
           >
-            <div className="py-1 pl-2.5 pr-1">Gm</div>
-            <div className="py-1 pr-1">Ct</div>
-            <div className="py-1 pr-1">Opponent</div>
-            <div className="px-1 py-1 text-center">My score</div>
-            <div className="px-1 py-1 text-center">Opp score</div>
+            <div className={`pl-2.5 pr-1 ${scale.headerPad}`}>Gm</div>
+            <div className={`pr-1 ${scale.headerPad}`}>Ct</div>
+            <div className={`pr-1 ${scale.headerPad}`}>Opponent</div>
+            <div className={`px-1 text-center ${scale.headerPad}`}>My score</div>
+            <div className={`px-1 text-center ${scale.headerPad}`}>Opp score</div>
             {doubles ? (
               <>
-                <div className="px-1 py-1 text-center">
+                <div className={`px-1 text-center ${scale.headerPad}`}>
                   Ringers
                   <span className="block">A</span>
                 </div>
-                <div className="px-1 py-1 text-center">
+                <div className={`px-1 text-center ${scale.headerPad}`}>
                   Ringers
                   <span className="block">B</span>
                 </div>
               </>
             ) : (
-              <div className="px-1 py-1 text-center">Ringers</div>
+              <div className={`px-1 text-center ${scale.headerPad}`}>
+                Ringers
+              </div>
             )}
-            <div className="py-1 pr-1 text-center">Won</div>
+            <div className={`pr-1 text-center ${scale.headerPad}`}>Won</div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
             {games.map((game) => {
@@ -303,7 +489,7 @@ function PlayerCard({
                     <span className="truncate">
                       {opponent?.name ?? "—"}
                       {opponent ? (
-                        <span className="ml-1 text-[10px] font-normal tabular-nums">
+                        <span className="ml-1 text-[0.7em] font-normal tabular-nums">
                           #{opponent.seed}
                         </span>
                       ) : null}
@@ -320,7 +506,7 @@ function PlayerCard({
                     scoreCell("r")
                   )}
                   <div className="flex items-center justify-center py-0.5 pr-1">
-                    <span className="text-[17px] leading-none">☐</span>
+                    <span className={`leading-none ${scale.won}`}>☐</span>
                   </div>
                 </div>
               );
@@ -330,7 +516,7 @@ function PlayerCard({
       )}
 
       <div
-        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2.5 py-1 text-[11px] uppercase tracking-[0.1em]`}
+        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2.5 uppercase tracking-[0.1em] ${scale.footer}`}
       >
         <span>
           {dayLabel(tournament.date)}
@@ -357,6 +543,11 @@ function CardsSheet({
   for (let index = 0; index < cards.length; index += 4) {
     pages.push(cards.slice(index, index + 4));
   }
+  const maxGames = cards.reduce(
+    (most, entrant) => Math.max(most, gamesFor(klass, entrant.id).length),
+    0,
+  );
+  const scale = cardScale(maxGames, isDoubles(klass));
 
   return (
     <div className="print-cards">
@@ -364,17 +555,32 @@ function CardsSheet({
         <p className="text-[11px] italic">No players in this class, so there are no cards.</p>
       ) : (
         pages.map((page, index) => (
-          <div key={page[0]?.id ?? index} className="card-page">
+          <div
+            key={page[0]?.id ?? index}
+            className="card-page"
+            style={{
+              gridTemplateColumns: "1fr 1fr",
+              gridTemplateRows: "93mm 93mm",
+              gap: "4mm",
+              height: "190mm",
+            }}
+          >
             {page.map((entrant) => (
               <PlayerCard
                 key={entrant.id}
                 tournament={tournament}
                 klass={klass}
                 entrant={entrant}
+                scale={scale}
               />
             ))}
             {Array.from({ length: 4 - page.length }).map((_, empty) => (
-              <div key={`empty-${empty}`} className="card-half" aria-hidden />
+              <div
+                key={`empty-${empty}`}
+                className="card-half"
+                style={{ height: "93mm" }}
+                aria-hidden
+              />
             ))}
           </div>
         ))
@@ -563,6 +769,8 @@ function ClassResults({
   const headToHead = headToHeadWins(klass, rows);
   const anyTies = rows.some((row) => row.ties > 0);
   const playDate = klass.playDate?.trim() || tournament.date;
+  const numHead = "pb-1.5 pr-2 text-right font-normal";
+  const numCell = "py-1.5 pr-2 text-right tabular-nums";
 
   return (
     <section className="print-card mb-6">
@@ -605,63 +813,66 @@ function ClassResults({
         <p className="mt-2 text-[13px] italic">No players in this class.</p>
       ) : (
         <>
-          <table className="mt-2 w-full border-collapse text-[16px] leading-tight [&_thead_th]:whitespace-nowrap">
+          <table className="mt-2 w-full table-fixed border-collapse text-[16px] leading-tight [&_thead_th]:whitespace-nowrap">
+            <colgroup>
+              <col style={{ width: "5%" }} />
+              <col />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "5.5%" }} />
+              <col style={{ width: "5.5%" }} />
+              <col style={{ width: "5.5%" }} />
+              {anyTies ? <col style={{ width: "5%" }} /> : null}
+              <col style={{ width: "6%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "5.5%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "5.5%" }} />
+              <col style={{ width: "7.5%" }} />
+            </colgroup>
             <thead>
               <tr className={`border-b ${RULE} text-left`}>
-                <th className="w-[36px] pb-1.5 pr-1 font-normal">Pos</th>
-                <th className="pb-1.5 pr-1 font-normal">Name</th>
-                <th className="w-[60px] pb-1.5 pr-1 text-right font-normal">Entry%</th>
-                <th className="w-[36px] pb-1.5 pr-1 text-right font-normal">Hcp</th>
-                <th className="w-[36px] pb-1.5 pr-1 text-right font-normal">Won</th>
-                <th className="w-[36px] pb-1.5 pr-1 text-right font-normal">Lost</th>
-                {anyTies ? (
-                  <th className="w-[32px] pb-1.5 pr-1 text-right font-normal">Tie</th>
-                ) : null}
-                <th className="w-[40px] pb-1.5 pr-1 text-right font-normal">Pts</th>
-                <th className="w-[44px] pb-1.5 pr-1 text-right font-normal">Pgrs</th>
-                <th className="w-[40px] pb-1.5 pr-1 text-right font-normal">H1H</th>
-                <th className="w-[52px] pb-1.5 pr-1 text-right font-normal">Ov%+</th>
-                <th className="w-[40px] pb-1.5 pr-1 text-right font-normal">Sh</th>
-                <th className="w-[44px] pb-1.5 pr-1 text-right font-normal">R%</th>
+                <th className="pb-1.5 pr-2 font-normal">Pos</th>
+                <th className="pb-1.5 pr-3 font-normal">Name</th>
+                <th className={numHead}>Entry%</th>
+                <th className={numHead}>Hcp</th>
+                <th className={numHead}>Won</th>
+                <th className={numHead}>Lost</th>
+                {anyTies ? <th className={numHead}>Tie</th> : null}
+                <th className={numHead}>Pts</th>
+                <th className={numHead}>Pgrs</th>
+                <th className={numHead}>H1H</th>
+                <th className={numHead}>Ov%+</th>
+                <th className={numHead}>Sh</th>
+                <th className={numHead}>R%</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.entrant.id}>
-                  <td className="py-1.5 pr-1 tabular-nums">{row.place}</td>
-                  <td className="py-1.5 pr-1 font-medium">
+                  <td className="py-1.5 pr-2 tabular-nums">{row.place}</td>
+                  <td className="py-1.5 pr-3 font-medium">
                     {row.entrant.name}
                     {row.entrant.partners?.length ? (
-                      <span className="block text-[12px] font-normal">
+                      <span className="block text-[11px] font-normal">
                         {partnersLabel(row.entrant)}
                       </span>
                     ) : null}
                   </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
+                  <td className={numCell}>
                     {row.entrant.entryPct.toFixed(2)}
                   </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
-                    {row.handicap}
-                  </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">{row.wins}</td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">{row.losses}</td>
-                  {anyTies ? (
-                    <td className="py-1.5 pr-1 text-right tabular-nums">{row.ties}</td>
-                  ) : null}
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
-                    {row.points}
-                  </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">{row.ringers}</td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
+                  <td className={numCell}>{row.handicap}</td>
+                  <td className={numCell}>{row.wins}</td>
+                  <td className={numCell}>{row.losses}</td>
+                  {anyTies ? <td className={numCell}>{row.ties}</td> : null}
+                  <td className={numCell}>{row.points}</td>
+                  <td className={numCell}>{row.ringers}</td>
+                  <td className={numCell}>
                     {headToHead.get(row.entrant.id) ?? 0}
                   </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
-                    {row.overAverage.toFixed(2)}
-                  </td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">{row.shoes}</td>
-                  <td className="py-1.5 pr-1 text-right tabular-nums">
-                    {row.ringerPct.toFixed(2)}
-                  </td>
+                  <td className={numCell}>{row.overAverage.toFixed(2)}</td>
+                  <td className={numCell}>{row.shoes}</td>
+                  <td className={numCell}>{row.ringerPct.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
@@ -701,31 +912,31 @@ function ClassResults({
                       <table
                         className={`w-full table-fixed border-collapse leading-tight ${
                           doubles
-                            ? "text-[14px] [&_thead_th]:whitespace-nowrap [&_thead_th]:text-[11px]"
+                            ? "text-[14px] [&_thead_th]:whitespace-nowrap [&_thead_th]:text-[10px]"
                             : "text-[15px]"
                         }`}
                       >
                         <colgroup>
                           {doubles ? (
                             <>
-                              <col style={{ width: "16pt" }} />
-                              <col />
-                              <col style={{ width: "19pt" }} />
-                              <col style={{ width: "26pt" }} />
-                              <col style={{ width: "19pt" }} />
-                              <col style={{ width: "19pt" }} />
-                              <col style={{ width: "19pt" }} />
-                              <col style={{ width: "22pt" }} />
-                              <col style={{ width: "30pt" }} />
-                              <col style={{ width: "30pt" }} />
+                              <col style={{ width: "6%" }} />
+                              <col style={{ width: "24.5%" }} />
+                              <col style={{ width: "7%" }} />
+                              <col style={{ width: "10%" }} />
+                              <col style={{ width: "8.5%" }} />
+                              <col style={{ width: "7%" }} />
+                              <col style={{ width: "7%" }} />
+                              <col style={{ width: "7%" }} />
+                              <col style={{ width: "11.5%" }} />
+                              <col style={{ width: "11.5%" }} />
                             </>
                           ) : (
                             <>
-                              <col />
-                              <col style={{ width: "44pt" }} />
-                              <col style={{ width: "24pt" }} />
-                              <col style={{ width: "25pt" }} />
-                              <col style={{ width: "36pt" }} />
+                              <col style={{ width: "36%" }} />
+                              <col style={{ width: "18%" }} />
+                              <col style={{ width: "13%" }} />
+                              <col style={{ width: "15%" }} />
+                              <col style={{ width: "18%" }} />
                             </>
                           )}
                         </colgroup>
@@ -764,7 +975,7 @@ function ClassResults({
                               </>
                             ) : (
                               <>
-                                <th className="pb-0.5 pl-4 pr-1 font-normal">
+                                <th className="pb-0.5 pl-2 pr-1 font-normal">
                                   Opponent
                                 </th>
                                 <th className="pb-0.5 pr-1 text-right font-normal">
@@ -834,7 +1045,7 @@ function ClassResults({
                                 </>
                               ) : (
                                 <>
-                                  <td className="truncate py-1.5 pl-4 pr-1">
+                                  <td className="truncate py-1.5 pl-2 pr-1">
                                     {line.opponent?.name ?? "—"}
                                   </td>
                                   <td className="py-1.5 pr-1 text-right tabular-nums">

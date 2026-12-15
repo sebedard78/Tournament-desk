@@ -1227,8 +1227,34 @@ export function withPulledSetup(
       if (!held) return doubled;
       const byPlayer = teamIdsByPlayer(entry.games);
       const rosters = teamRosters(entry.games);
+      // A doubles team keeps each partner's eShoe division, so the lineup can
+      // print it beside the team. Older books have no partner division, so the
+      // refresh fills it in from the players page.
+      const entrants = held.entrants.map((entrant) => {
+        if (!entrant.partners?.length) return entrant;
+        const partners = entrant.partners.map((partner) => ({
+          ...partner,
+          division:
+            partner.division?.trim() ||
+            divisionOf.get(partner.playerId) ||
+            undefined,
+        }));
+        const partnerDivisions = [
+          ...new Set(
+            partners
+              .map((partner) => partner.division?.trim() ?? "")
+              .filter(Boolean),
+          ),
+        ];
+        return {
+          ...entrant,
+          division:
+            entrant.division?.trim() || partnerDivisions.join(" / "),
+          partners,
+        };
+      });
       const teamToEntrant = new Map<number, Entrant>();
-      for (const entrant of held.entrants) {
+      for (const entrant of entrants) {
         const team = eshoeTeamOf(entrant.partners, byPlayer, rosters);
         if (team !== null) teamToEntrant.set(team, entrant);
       }
@@ -1242,7 +1268,7 @@ export function withPulledSetup(
         seen.add(key);
         return [doublesGame(game, p1, p2)];
       });
-      return { ...doubled, entrants: held.entrants, games };
+      return { ...doubled, entrants, games };
     }
 
     const listed = entry.players.length > 0 ? entry.players : roster;
