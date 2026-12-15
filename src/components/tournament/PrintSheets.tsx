@@ -66,10 +66,10 @@ function Head({
   return (
     <header className={`mb-4 border-b ${RULE} pb-2`}>
       <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-lg font-semibold">{tournament.name}</h1>
-        <span className="text-[10px] uppercase tracking-[0.2em]">{title}</span>
+        <h1 className="text-xl font-semibold">{tournament.name}</h1>
+        <span className="text-[12px] uppercase tracking-[0.2em]">{title}</span>
       </div>
-      <p className="mt-1 text-[11px]">
+      <p className="mt-1 text-[13px]">
         {[
           dayLabel(tournament.date),
           where(tournament),
@@ -79,7 +79,7 @@ function Head({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {note ? <p className="mt-1 text-[11px]">{note}</p> : null}
+      {note ? <p className="mt-1 text-[13px]">{note}</p> : null}
     </header>
   );
 }
@@ -105,50 +105,50 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
       {tournament.classes.map((klass) => (
         <section key={klass.id} className="mb-5 break-inside-avoid">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-sm font-semibold">
+            <h2 className="text-base font-semibold">
               Class {klass.name}
               {klass.className && klass.className !== klass.name
                 ? ` — ${klass.className}`
                 : ""}
             </h2>
-            <span className="text-[10px] uppercase tracking-[0.14em]">
+            <span className="text-[12px] uppercase tracking-[0.14em]">
               {klass.entrants.length} players
             </span>
           </div>
-          <p className="text-[11px]">{classMeta(klass)}</p>
+          <p className="text-[13px]">{classMeta(klass)}</p>
 
           {klass.entrants.length === 0 ? (
-            <p className="mt-2 text-[11px] italic">No players in this class.</p>
+            <p className="mt-2 text-[13px] italic">No players in this class.</p>
           ) : (
-            <table className="mt-2 w-full border-collapse text-[11px]">
+            <table className="mt-2 w-full border-collapse text-[15px]">
               <thead>
                 <tr className={`border-y ${RULE} text-left uppercase tracking-[0.1em]`}>
-                  <th className="w-10 py-1 pr-2">Seed</th>
-                  <th className="py-1 pr-2">{isDoubles(klass) ? "Team" : "Player"}</th>
-                  <th className="py-1 pr-2">Division</th>
-                  <th className="w-20 py-1 pr-2">eShoe</th>
-                  <th className="w-16 py-1 pr-2 text-right">Entry %</th>
-                  <th className="w-12 py-1 text-center">Paid</th>
+                  <th className="w-10 py-1.5 pr-2">Seed</th>
+                  <th className="py-1.5 pr-2">{isDoubles(klass) ? "Team" : "Player"}</th>
+                  <th className="py-1.5 pr-2">Division</th>
+                  <th className="w-18 py-1.5 pr-2">eShoe</th>
+                  <th className="w-24 py-1.5 pr-2 text-right">Entry %</th>
+                  <th className="w-12 py-1.5 text-center">Paid</th>
                 </tr>
               </thead>
               <tbody>
                 {klass.entrants.map((entrant) => (
                   <tr key={entrant.id} className={`border-b ${RULE}`}>
-                    <td className="py-1 pr-2 tabular-nums">{entrant.seed}</td>
-                    <td className="py-1 pr-2 font-medium">
+                    <td className="py-2 pr-2 tabular-nums">{entrant.seed}</td>
+                    <td className="py-2 pr-2 font-medium">
                       {entrant.name}
                       {entrant.partners?.length ? (
-                        <span className="block text-[9px] font-normal">
+                        <span className="block text-[11px] font-normal">
                           {partnersLabel(entrant)}
                         </span>
                       ) : null}
                     </td>
-                    <td className="py-1 pr-2">{entrant.division || "—"}</td>
-                    <td className="py-1 pr-2 tabular-nums">{entrant.playerId}</td>
-                    <td className="py-1 pr-2 text-right tabular-nums">
+                    <td className="py-2 pr-2">{entrant.division || "—"}</td>
+                    <td className="py-2 pr-2 tabular-nums">{entrant.playerId}</td>
+                    <td className="py-2 pr-2 text-right tabular-nums">
                       {entrant.entryPct.toFixed(2)}
                     </td>
-                    <td className="py-1 text-center">{entrant.paid ? "✓" : ""}</td>
+                    <td className="py-2 text-center">{entrant.paid ? "✓" : ""}</td>
                   </tr>
                 ))}
               </tbody>
@@ -159,8 +159,8 @@ function LineupSheet({ tournament }: { tournament: Tournament }) {
 
       {tournament.entries.length > 0 ? (
         <section className={tournament.classes.length > 0 ? `border-t ${RULE} pt-3` : ""}>
-          <h2 className="text-sm font-semibold">Not in a class yet</h2>
-          <ul className="mt-1 grid grid-cols-2 gap-x-6 text-[11px]">
+          <h2 className="text-base font-semibold">Not in a class yet</h2>
+          <ul className="mt-1 grid grid-cols-2 gap-x-6 text-[13px]">
             {tournament.entries.map((entrant) => (
               <li key={entrant.id} className="flex justify-between gap-3 py-0.5">
                 <span>{entrant.name}</span>
@@ -201,22 +201,22 @@ function PlayerCard({
   return (
     <div className={`print-card card-half border-2 ${RULE}`}>
       <div
-        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2 py-1 text-[9px] uppercase tracking-[0.12em]`}
+        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2 py-1 text-[11px] uppercase tracking-[0.12em]`}
       >
         <span className="truncate font-semibold">{tournament.name}</span>
         <span className="shrink-0">Class {klass.name}</span>
       </div>
 
       <div className="flex items-end justify-between gap-2 px-2 pb-1 pt-1.5">
-        <p className="truncate text-[13px] font-semibold leading-tight">
+        <p className="truncate text-[16px] font-semibold leading-tight">
           {entrant.name}
           {entrant.partners?.length ? (
-            <span className="block text-[8px] font-normal leading-tight">
+            <span className="block text-[11px] font-normal leading-tight">
               {partnersLabel(entrant)}
             </span>
           ) : null}
         </p>
-        <p className="flex shrink-0 gap-2 text-[9px] tabular-nums">
+        <p className="flex shrink-0 gap-2 text-[11px] tabular-nums">
           <span>#{entrant.seed}</span>
           <span>{entrant.entryPct.toFixed(2)}%</span>
           <span>{handicap > 0 ? `Hcp +${handicap}` : "Scratch"}</span>
@@ -226,15 +226,15 @@ function PlayerCard({
       {games.length === 0 ? (
         <p className="px-2 py-3 text-[10px] italic">No games yet: build the draw.</p>
       ) : (
-        <table className="w-full table-fixed border-collapse text-[10px]">
+        <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
+            <col style={{ width: "28pt" }} />
             <col style={{ width: "24pt" }} />
-            <col style={{ width: "20pt" }} />
             <col />
-            <col style={{ width: "48pt" }} />
-            <col style={{ width: "48pt" }} />
-            <col style={{ width: "44pt" }} />
-            <col style={{ width: "22pt" }} />
+            <col style={{ width: "54pt" }} />
+            <col style={{ width: "54pt" }} />
+            <col style={{ width: "50pt" }} />
+            <col style={{ width: "30pt" }} />
           </colgroup>
           <thead>
             <tr className={`border-y ${RULE} text-left uppercase tracking-[0.04em]`}>
@@ -244,7 +244,7 @@ function PlayerCard({
               <th className="px-1 py-0.5 text-center">My score</th>
               <th className="px-1 py-0.5 text-center">Opp score</th>
               <th className="px-1 py-0.5 text-center">Ringers</th>
-              <th className="py-0.5 pr-2 text-center">Won</th>
+              <th className="py-0.5 pr-1 text-center">Won</th>
             </tr>
           </thead>
           <tbody>
@@ -253,26 +253,26 @@ function PlayerCard({
               const opponent = klass.entrants.find((entry) => entry.id === theirsId);
               return (
                 <tr key={game.id} className={`border-b ${RULE}`}>
-                  <td className="py-0.5 pl-2 pr-1 tabular-nums">{game.round}</td>
-                  <td className="py-0.5 pr-1 tabular-nums">{game.court}</td>
-                  <td className="truncate py-0.5 pr-1 font-medium">
+                  <td className="py-1 pl-2 pr-1 tabular-nums">{game.round}</td>
+                  <td className="py-1 pr-1 tabular-nums">{game.court}</td>
+                  <td className="truncate py-1 pr-1 font-medium">
                     {opponent?.name ?? "—"}
                     {opponent ? (
-                      <span className="ml-1 font-normal tabular-nums text-[8px]">
+                      <span className="ml-1 font-normal tabular-nums text-[10px]">
                         #{opponent.seed}
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-4 border ${RULE}`} />
+                  <td className="px-1 py-1 align-middle">
+                    <span className={`block h-6 border ${RULE}`} />
                   </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-4 border ${RULE}`} />
+                  <td className="px-1 py-1 align-middle">
+                    <span className={`block h-6 border ${RULE}`} />
                   </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-4 border ${RULE}`} />
+                  <td className="px-1 py-1 align-middle">
+                    <span className={`block h-6 border ${RULE}`} />
                   </td>
-                  <td className="py-0.5 pr-2 text-center text-[11px] leading-4">
+                  <td className="py-1 pr-1 text-center text-[15px] leading-6">
                     ☐
                   </td>
                 </tr>
@@ -283,7 +283,7 @@ function PlayerCard({
       )}
 
       <div
-        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2 py-1 text-[8px] uppercase tracking-[0.1em]`}
+        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2 py-1 text-[10px] uppercase tracking-[0.1em]`}
       >
         <span>
           {dayLabel(tournament.date)}
@@ -522,7 +522,7 @@ function ClassResults({
       {classSheet ? (
         <div>
           <div className="flex items-baseline justify-between gap-4">
-            <p className="text-[13px] font-bold leading-tight">
+            <p className="text-[16px] font-bold leading-tight">
               {tournament.name}
               <span className="ml-2 font-normal">
                 {klass.className && klass.className !== klass.name
@@ -530,89 +530,89 @@ function ClassResults({
                   : classLabel(klass)}
               </span>
             </p>
-            <p className="shrink-0 text-[11px] tabular-nums">
+            <p className="shrink-0 text-[13px] tabular-nums">
               {tournament.sanctionId ? (
                 <span className="mr-3">{tournament.sanctionId}</span>
               ) : null}
               {shortDate(playDate)}
             </p>
           </div>
-          <p className="text-[10px]">
+          <p className="text-[12px]">
             (Rank: {rankLabel(klass)})
-            <span className="ml-3 text-[9px] uppercase tracking-[0.1em]">
+            <span className="ml-3 text-[11px] uppercase tracking-[0.1em]">
               {scored} of {klass.games.length} games scored
             </span>
           </p>
         </div>
       ) : (
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold">{classLabel(klass)}</h2>
-          <span className="text-[10px] uppercase tracking-[0.14em]">
+          <h2 className="text-base font-semibold">{classLabel(klass)}</h2>
+          <span className="text-[12px] uppercase tracking-[0.14em]">
             {scored} of {klass.games.length} games scored
           </span>
         </div>
       )}
-      {classSheet ? null : <p className="text-[11px]">{classMeta(klass)}</p>}
+      {classSheet ? null : <p className="text-[13px]">{classMeta(klass)}</p>}
 
       {rows.length === 0 ? (
         <p className="mt-2 text-[11px] italic">No players in this class.</p>
       ) : (
         <>
-          <table className="mt-2 w-full border-collapse text-[9px]">
+          <table className="mt-2 w-full border-collapse text-[13px] leading-tight [&_thead_th]:whitespace-nowrap">
             <thead>
               <tr className={`border-b ${RULE} text-left`}>
-                <th className="w-6 pb-0.5 pr-1 font-normal">Pos</th>
-                <th className="pb-0.5 pr-1 font-normal">Name</th>
-                <th className="w-11 pb-0.5 pr-1 text-right font-normal">Entry%</th>
-                <th className="w-7 pb-0.5 pr-1 text-right font-normal">Hcp</th>
-                <th className="w-7 pb-0.5 pr-1 text-right font-normal">Won</th>
-                <th className="w-7 pb-0.5 pr-1 text-right font-normal">Lost</th>
+                <th className="w-8 pb-1 pr-1 font-normal">Pos</th>
+                <th className="pb-1 pr-1 font-normal">Name</th>
+                <th className="w-14 pb-1 pr-1 text-right font-normal">Entry%</th>
+                <th className="w-9 pb-1 pr-1 text-right font-normal">Hcp</th>
+                <th className="w-9 pb-1 pr-1 text-right font-normal">Won</th>
+                <th className="w-9 pb-1 pr-1 text-right font-normal">Lost</th>
                 {anyTies ? (
-                  <th className="w-6 pb-0.5 pr-1 text-right font-normal">Tie</th>
+                  <th className="w-8 pb-1 pr-1 text-right font-normal">Tie</th>
                 ) : null}
-                <th className="w-9 pb-0.5 pr-1 text-right font-normal">Pts</th>
-                <th className="w-9 pb-0.5 pr-1 text-right font-normal">Pgrs</th>
-                <th className="w-8 pb-0.5 pr-1 text-right font-normal">H1H</th>
-                <th className="w-10 pb-0.5 pr-1 text-right font-normal">Ov%+</th>
-                <th className="w-8 pb-0.5 pr-1 text-right font-normal">Sh</th>
-                <th className="w-10 pb-0.5 text-right font-normal">R%</th>
+                <th className="w-11 pb-1 pr-1 text-right font-normal">Pts</th>
+                <th className="w-11 pb-1 pr-1 text-right font-normal">Pgrs</th>
+                <th className="w-10 pb-1 pr-1 text-right font-normal">H1H</th>
+                <th className="w-12 pb-1 pr-1 text-right font-normal">Ov%+</th>
+                <th className="w-10 pb-1 pr-1 text-right font-normal">Sh</th>
+                <th className="w-12 pb-1 pr-1 text-right font-normal">R%</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.entrant.id}>
-                  <td className="py-0.5 pr-1 tabular-nums">{row.place}</td>
-                  <td className="py-0.5 pr-1 font-medium">
+                  <td className="py-1 pr-1 tabular-nums">{row.place}</td>
+                  <td className="py-1 pr-1 font-medium">
                     {row.entrant.name}
                     {row.entrant.partners?.length ? (
-                      <span className="block text-[8px] font-normal">
+                      <span className="block text-[10px] font-normal">
                         {partnersLabel(row.entrant)}
                       </span>
                     ) : null}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {row.entrant.entryPct.toFixed(2)}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {row.handicap}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">{row.wins}</td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">{row.losses}</td>
+                  <td className="py-1 pr-1 text-right tabular-nums">{row.wins}</td>
+                  <td className="py-1 pr-1 text-right tabular-nums">{row.losses}</td>
                   {anyTies ? (
-                    <td className="py-0.5 pr-1 text-right tabular-nums">{row.ties}</td>
+                    <td className="py-1 pr-1 text-right tabular-nums">{row.ties}</td>
                   ) : null}
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {row.points}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">{row.ringers}</td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">{row.ringers}</td>
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {headToHead.get(row.entrant.id) ?? 0}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {row.overAverage.toFixed(2)}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">{row.shoes}</td>
-                  <td className="py-0.5 text-right tabular-nums">
+                  <td className="py-1 pr-1 text-right tabular-nums">{row.shoes}</td>
+                  <td className="py-1 pr-1 text-right tabular-nums">
                     {row.ringerPct.toFixed(2)}
                   </td>
                 </tr>
@@ -624,17 +624,17 @@ function ClassResults({
               player, two across, with a totals line under the games. The
               tournament sheet keeps to the standings for every class. */}
           {classSheet ? (
-            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
+            <div className="mt-4 grid grid-cols-1 gap-y-3">
               {rows.map((row) => {
                 const lines = playerLines(klass, row.entrant);
                 const totals = partnerTotals(lines);
                 const doubles = isDoubles(klass);
                 return (
                   <div key={row.entrant.id} className="break-inside-avoid">
-                    <p className="text-[10px] font-semibold">
+                    <p className="text-[14px] font-semibold">
                       {row.place}. {row.entrant.name}
                       {row.entrant.partners?.length ? (
-                        <span className="ml-1 text-[8px] font-normal">
+                        <span className="ml-1 text-[10px] font-normal">
                           {row.entrant.partners
                             .map(
                               (partner, index) =>
@@ -652,34 +652,34 @@ function ClassResults({
                       <p className="ml-4 text-[9px] italic">No games.</p>
                     ) : (
                       <table
-                        className={`w-full table-fixed border-collapse text-[9px] ${
+                        className={`w-full table-fixed border-collapse text-[13px] leading-tight ${
                           doubles
-                            ? "[&_thead_th]:whitespace-nowrap [&_thead_th]:text-[8px]"
+                            ? "[&_thead_th]:whitespace-nowrap [&_thead_th]:text-[11px]"
                             : ""
                         }`}
                       >
                         <colgroup>
                           {doubles ? (
                             <>
-                              <col style={{ width: "12pt" }} />
+                              <col style={{ width: "16pt" }} />
                               <col />
-                              <col style={{ width: "15pt" }} />
-                              <col style={{ width: "18pt" }} />
-                              <col style={{ width: "17pt" }} />
-                              <col style={{ width: "14pt" }} />
-                              <col style={{ width: "14pt" }} />
-                              <col style={{ width: "17pt" }} />
-                              <col style={{ width: "17pt" }} />
-                              <col style={{ width: "25pt" }} />
-                              <col style={{ width: "25pt" }} />
+                              <col style={{ width: "20pt" }} />
+                              <col style={{ width: "24pt" }} />
+                              <col style={{ width: "23pt" }} />
+                              <col style={{ width: "19pt" }} />
+                              <col style={{ width: "19pt" }} />
+                              <col style={{ width: "23pt" }} />
+                              <col style={{ width: "23pt" }} />
+                              <col style={{ width: "32pt" }} />
+                              <col style={{ width: "32pt" }} />
                             </>
                           ) : (
                             <>
                               <col />
-                              <col style={{ width: "32pt" }} />
-                              <col style={{ width: "16pt" }} />
-                              <col style={{ width: "17pt" }} />
-                              <col style={{ width: "26pt" }} />
+                              <col style={{ width: "42pt" }} />
+                              <col style={{ width: "22pt" }} />
+                              <col style={{ width: "23pt" }} />
+                              <col style={{ width: "34pt" }} />
                             </>
                           )}
                         </colgroup>
@@ -715,7 +715,7 @@ function ClassResults({
                                 <th className="pb-0.5 pr-1 text-right font-normal">
                                   % A
                                 </th>
-                                <th className="pb-0.5 text-right font-normal">
+                                <th className="pb-0.5 pr-1 text-right font-normal">
                                   % B
                                 </th>
                               </>
@@ -733,7 +733,7 @@ function ClassResults({
                                 <th className="pb-0.5 pr-1 text-right font-normal">
                                   Sh
                                 </th>
-                                <th className="pb-0.5 text-right font-normal">
+                                <th className="pb-0.5 pr-1 text-right font-normal">
                                   %
                                 </th>
                               </>
@@ -779,7 +779,7 @@ function ClassResults({
                                   {line.partners.map((partner) => (
                                     <td
                                       key={`p-${partner.label}`}
-                                      className="text-right tabular-nums"
+                                      className="pr-1 text-right tabular-nums"
                                     >
                                       {partner.pct === null
                                         ? "–"
@@ -801,7 +801,7 @@ function ClassResults({
                                   <td className="pr-1 text-right tabular-nums">
                                     {line.shoes ?? "–"}
                                   </td>
-                                  <td className="text-right tabular-nums">
+                                  <td className="pr-1 text-right tabular-nums">
                                     {line.pct === null
                                       ? "–"
                                       : line.pct.toFixed(2)}
@@ -859,9 +859,9 @@ function ClassResults({
                                 <td className="pr-1 text-right tabular-nums">
                                   {row.shoes}
                                 </td>
-                                <td className="text-right tabular-nums">
-                                  {row.ringerPct.toFixed(2)}
-                                </td>
+                                                                  <td className="pr-1 text-right tabular-nums">
+                                    {row.ringerPct.toFixed(2)}
+                                  </td>
                               </>
                             )}
                           </tr>
