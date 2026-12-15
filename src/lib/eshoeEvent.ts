@@ -104,6 +104,9 @@ export type PulledGame = {
   /** Doubles: each partner's ringers, as eShoe's live table prints them. */
   p1RingerLines: Array<{ name: string; ringers: number }>;
   p2RingerLines: Array<{ name: string; ringers: number }>;
+  /** Doubles: the players eShoe puts on each team, from the draw and live table. */
+  p1TeamNames: string[];
+  p2TeamNames: string[];
 };
 
 /** One class as eShoe has it set up. */
@@ -361,6 +364,12 @@ function toGame(pair: WirePair, p1: number, p2: number): PulledGame {
     playerShoes: doubles ? ownShoes : null,
     p1RingerLines: [],
     p2RingerLines: [],
+    p1TeamNames: (pair.p1FullName ?? "").trim()
+      ? [(pair.p1FullName ?? "").trim()]
+      : [],
+    p2TeamNames: (pair.p2FullName ?? "").trim()
+      ? [(pair.p2FullName ?? "").trim()]
+      : [],
   };
 }
 
@@ -460,8 +469,38 @@ function ringerLines(
   return lines as GameLine[];
 }
 
+/** The ringers a partner line list adds up to, or null when it is not filled in. */
+function linesTotal(lines: GameLine[] | undefined): number | null {
+  if (!lines || lines.length === 0) return null;
+  if (lines.some((line) => line.ringers === null)) return null;
+  return lines.reduce((sum, line) => sum + (line.ringers ?? 0), 0);
+}
+
+/** The players on one team: the live table's rows, with the game API's name kept. */
+function teamNames(rows: LiveRow[], captain: string): string[] {
+  const names = rows.map((row) => row.player.trim()).filter(Boolean);
+  const top = captain.trim();
+  if (top && !names.some((name) => sameName(name, top))) names.unshift(top);
+  return names;
+}
+
+/** True when two partner line lists carry the same players and ringers. */
+function sameLines(a: GameLine[] | undefined, b: GameLine[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  return a.every(
+    (line, index) =>
+      line.playerId === b[index].playerId && line.ringers === b[index].ringers,
+  );
+}
+
 function doublesGame(game: PulledGame, p1: Entrant, p2: Entrant): Game {
   const played = game.p1Points !== null && game.p2Points !== null;
+  const p1Lines = played ? ringerLines(p1, game.p1RingerLines) : undefined;
+  const p2Lines = played ? ringerLines(p2, game.p2RingerLines) : undefined;
+  // The live table's partners add up to the team's ringers. Its sum is the
+  // team figure when eShoe's info line does not print one.
+  const p1Team = game.p1TeamRingers ?? linesTotal(p1Lines) ?? game.p1Ringers;
+  const p2Team = game.p2TeamRingers ?? linesTotal(p2Lines) ?? game.p2Ringers;
   return {
     id: newId(),
     round: game.game,
@@ -469,11 +508,11 @@ function doublesGame(game: PulledGame, p1: Entrant, p2: Entrant): Game {
     p1Id: p1.id,
     p2Id: p2.id,
     p1Points: played ? game.p1Points : null,
-    p1Ringers: played ? (game.p1TeamRingers ?? game.p1Ringers) : null,
+    p1Ringers: played ? p1Team : null,
     p2Points: played ? game.p2Points : null,
-    p2Ringers: played ? (game.p2TeamRingers ?? game.p2Ringers) : null,
-    p1Lines: played ? ringerLines(p1, game.p1RingerLines) : undefined,
-    p2Lines: played ? ringerLines(p2, game.p2RingerLines) : undefined,
+    p2Ringers: played ? p2Team : null,
+    p1Lines,
+    p2Lines,
     // The game keeps the team's shoes: player A's own count doubled, so the
     // scores sheet shows player A's even figure and both partners share it.
     shoes:
@@ -498,16 +537,59 @@ function teamIdsByPlayer(games: PulledGame[]): Map<number, number> {
   return map;
 }
 
-/** The eShoe team id a desk team plays under, found through either partner. */
+/** The players eShoe has on each team, learned from every game of the draw. */
+function teamRosters(games: PulledGame[]): Map<number, string[]> {
+  const map = new Map<number, string[]>();
+  const add = (teamId: number, names: string[]) => {
+    if (teamId <= 0) return;
+    const list = map.get(teamId) ?? [];
+    for (const name of names) {
+      const clean = name.trim();
+      if (clean && !list.some((one) => sameName(one, clean))) list.push(clean);
+    }
+    if (list.length > 0) map.set(teamId, list);
+  };
+  for (const game of games) {
+    add(game.p1TeamId, game.p1TeamNames);
+    add(game.p2TeamId, game.p2TeamNames);
+  }
+  return map;
+}
+
+/**
+ * The eShoe team id a desk team plays under, or null when the pairings differ.
+ *
+ * eShoe's live table names both partners of a team, so both players of the
+ * desk team must be on the same eShoe team. A team whose roster eShoe did not
+ * name falls back to the one card the game API prints, but two partners on
+ * different eShoe teams are never put together.
+ */
 function eshoeTeamOf(
   partners: TeamPlayer[] | undefined,
   byPlayer: Map<number, number>,
+  rosters: Map<number, string[]>,
 ): number | null {
-  for (const partner of partners ?? []) {
-    const team = byPlayer.get(partner.playerId);
-    if (typeof team === "number" && team > 0) return team;
+  if (!partners || partners.length === 0) return null;
+  for (const [team, names] of rosters) {
+    if (names.length < 2) continue;
+    if (
+      partners.every((partner) =>
+        names.some((name) => sameName(name, partner.name)),
+      )
+    ) {
+      return team;
+    }
   }
-  return null;
+  const cards = partners
+    .map((partner) => byPlayer.get(partner.playerId) ?? null)
+    .filter((team): team is number => team !== null);
+  if (cards.length === 0) return null;
+  const first = cards[0];
+  if (cards.some((team) => team !== first)) return null;
+  // A roster with both names already failed the check above, so this team is
+  // not the desk team's eShoe team.
+  if ((rosters.get(first) ?? []).length >= 2) return null;
+  return first;
 }
 
 /**
@@ -605,14 +687,18 @@ async function classContent(
         const firstIsP1 = first.some((row) =>
           sameName(row.player, pair.p1FullName ?? ""),
         );
-        game.p1RingerLines = (firstIsP1 ? first : second).map((row) => ({
+        const p1Rows = firstIsP1 ? first : second;
+        const p2Rows = firstIsP1 ? second : first;
+        game.p1RingerLines = p1Rows.map((row) => ({
           name: row.player,
           ringers: row.ringers,
         }));
-        game.p2RingerLines = (firstIsP1 ? second : first).map((row) => ({
+        game.p2RingerLines = p2Rows.map((row) => ({
           name: row.player,
           ringers: row.ringers,
         }));
+        game.p1TeamNames = teamNames(p1Rows, pair.p1FullName ?? "");
+        game.p2TeamNames = teamNames(p2Rows, pair.p2FullName ?? "");
       }
 
       games.push(game);
@@ -730,7 +816,7 @@ export type ScoreMerge = {
   updated: number;
   /** Games eShoe has that the book did not, added with their score. */
   added: number;
-  /** Games skipped because a player in them is not in the book. */
+  /** Scored games skipped because a player or team in them is not in the book. */
   skipped: number;
   /** True when anything changed, including a class that turned doubles. */
   changed: boolean;
@@ -770,9 +856,10 @@ export function mergePulledScores(
       const doubled: TournamentClass = { ...klass, format: "doubles" };
       if (klass.format !== "doubles") merged.changed = true;
       const byPlayer = teamIdsByPlayer(source.games);
+      const rosters = teamRosters(source.games);
       const teamToEntrant = new Map<number, Entrant>();
       for (const entrant of klass.entrants) {
-        const team = eshoeTeamOf(entrant.partners, byPlayer);
+        const team = eshoeTeamOf(entrant.partners, byPlayer, rosters);
         if (team !== null) teamToEntrant.set(team, entrant);
       }
 
@@ -790,7 +877,11 @@ export function mergePulledScores(
         const first = teamToEntrant.get(game.p1TeamId);
         const second = teamToEntrant.get(game.p2TeamId);
         if (!first || !second || first.id === second.id) {
-          merged.skipped += 1;
+          // Only a game with a result is worth a warning: an unplayed game that
+          // cannot be placed has no score to lose.
+          if (game.p1Points !== null && game.p2Points !== null) {
+            merged.skipped += 1;
+          }
           continue;
         }
         const index = byPair.get(pairKey(first.id, second.id))?.shift();
@@ -818,12 +909,12 @@ export function mergePulledScores(
           changed = true;
         }
 
-        // A team total from eShoe cannot be split between the partners, so a
-        // game the director has typed partner by partner keeps its own lines.
-        const typed = Boolean(
-          (current.p1Lines?.length ?? 0) + (current.p2Lines?.length ?? 0) > 0,
-        );
-        if (!typed && game.p1Points !== null && game.p2Points !== null) {
+        // eShoe is the record for the score, so its points and ringers replace
+        // the ones here even when this game was pulled before. Its live table
+        // splits each team's ringers per partner: when it gives a split, the
+        // split replaces the lines here; when it does not, the lines here stay
+        // only if they add up to eShoe's team ringers.
+        if (game.p1Points !== null && game.p2Points !== null) {
           if (
             next.p1Points !== brought.p1Points ||
             next.p2Points !== brought.p2Points ||
@@ -834,9 +925,32 @@ export function mergePulledScores(
             next.p1Ringers = brought.p1Ringers;
             next.p2Points = brought.p2Points;
             next.p2Ringers = brought.p2Ringers;
-            // eShoe's live table splits each team's ringers per partner.
-            if (brought.p1Lines) next.p1Lines = brought.p1Lines;
-            if (brought.p2Lines) next.p2Lines = brought.p2Lines;
+            changed = true;
+          }
+          if (brought.p1Lines) {
+            if (!sameLines(next.p1Lines, brought.p1Lines)) {
+              next.p1Lines = brought.p1Lines;
+              changed = true;
+            }
+          } else if (
+            brought.p1Ringers !== null &&
+            next.p1Lines !== undefined &&
+            linesTotal(next.p1Lines) !== brought.p1Ringers
+          ) {
+            next.p1Lines = undefined;
+            changed = true;
+          }
+          if (brought.p2Lines) {
+            if (!sameLines(next.p2Lines, brought.p2Lines)) {
+              next.p2Lines = brought.p2Lines;
+              changed = true;
+            }
+          } else if (
+            brought.p2Ringers !== null &&
+            next.p2Lines !== undefined &&
+            linesTotal(next.p2Lines) !== brought.p2Ringers
+          ) {
+            next.p2Lines = undefined;
             changed = true;
           }
         }
@@ -896,7 +1010,9 @@ export function mergePulledScores(
       const first = entrantByPlayer.get(game.p1PlayerId);
       const second = entrantByPlayer.get(game.p2PlayerId);
       if (!first || !second) {
-        merged.skipped += 1;
+        if (game.p1Points !== null && game.p2Points !== null) {
+          merged.skipped += 1;
+        }
         continue;
       }
 
@@ -1110,9 +1226,10 @@ export function withPulledSetup(
       const doubled: TournamentClass = { ...klass, format: "doubles" };
       if (!held) return doubled;
       const byPlayer = teamIdsByPlayer(entry.games);
+      const rosters = teamRosters(entry.games);
       const teamToEntrant = new Map<number, Entrant>();
       for (const entrant of held.entrants) {
-        const team = eshoeTeamOf(entrant.partners, byPlayer);
+        const team = eshoeTeamOf(entrant.partners, byPlayer, rosters);
         if (team !== null) teamToEntrant.set(team, entrant);
       }
       const seen = new Set<string>();

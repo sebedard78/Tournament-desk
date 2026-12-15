@@ -88,6 +88,7 @@ export function RefreshFromEshoe({
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(false);
   const lastError = useRef<string | null>(null);
+  const lastSkipped = useRef(0);
   const [pending, setPending] = useState<{
     pulled: PulledSetup;
     signed?: PulledSigned;
@@ -122,14 +123,24 @@ export function RefreshFromEshoe({
     );
   };
 
+  const skippedNote = (skipped: number) =>
+    skipped > 0
+      ? `${skipped} scored eShoe game${skipped === 1 ? "" : "s"} skipped: the teams here do not match eShoe's teams.`
+      : "";
+
   const takeScores = (pulled: PulledSetup) => {
     const merged = mergeScores(tournament.id, pulled);
     setPending(null);
     if (!merged) return;
+    const skipped = skippedNote(merged.skipped);
+    if (merged.updated === 0 && merged.added === 0) {
+      toast(
+        skipped || "Scores already match eShoe. Entries and paid left as they are.",
+      );
+      return;
+    }
     toast(
-      merged.updated === 0 && merged.added === 0
-        ? "Scores already match eShoe. Entries and paid left as they are."
-        : `Scores refreshed from eShoe — ${merged.updated} game${merged.updated === 1 ? "" : "s"} updated${merged.added > 0 ? `, ${merged.added} added` : ""}. Entries and paid left as they are.`,
+      `Scores refreshed from eShoe — ${merged.updated} game${merged.updated === 1 ? "" : "s"} updated${merged.added > 0 ? `, ${merged.added} added` : ""}. Entries and paid left as they are.${skipped ? ` ${skipped}` : ""}`,
     );
   };
 
@@ -184,11 +195,19 @@ export function RefreshFromEshoe({
         const merged = mergeScores(tournament.id, pulled);
         lastError.current = null;
         if (merged && (merged.updated > 0 || merged.added > 0)) {
+          lastSkipped.current = merged.skipped;
+          const skipped = skippedNote(merged.skipped);
           toast(
             merged.updated === 0
-              ? `Scores refreshed from eShoe — ${merged.added} game${merged.added === 1 ? "" : "s"} added.`
-              : `Scores refreshed from eShoe — ${merged.updated} game${merged.updated === 1 ? "" : "s"} updated${merged.added > 0 ? `, ${merged.added} added` : ""}.`,
+              ? `Scores refreshed from eShoe — ${merged.added} game${merged.added === 1 ? "" : "s"} added.${skipped ? ` ${skipped}` : ""}`
+              : `Scores refreshed from eShoe — ${merged.updated} game${merged.updated === 1 ? "" : "s"} updated${merged.added > 0 ? `, ${merged.added} added` : ""}.${skipped ? ` ${skipped}` : ""}`,
           );
+        } else if (merged && merged.skipped > 0 && lastSkipped.current !== merged.skipped) {
+          // A team mismatch is named once, not on every tick.
+          lastSkipped.current = merged.skipped;
+          toast(skippedNote(merged.skipped));
+        } else if (merged && merged.skipped === 0) {
+          lastSkipped.current = 0;
         }
       } catch (error) {
         if (stopped) return;
