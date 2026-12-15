@@ -346,9 +346,43 @@ type PlayerLine = {
   shoes: number | null;
   /** Ringers per shoe in this game, as a percentage. */
   pct: number | null;
-  /** Doubles: each partner's own ringers in this game, as A and B. */
-  partners: Array<{ label: string; ringers: number | null }>;
+  /** Doubles: each partner's own ringers, shoes and % in this game, as A and B. */
+  partners: Array<{
+    label: string;
+    ringers: number | null;
+    shoes: number | null;
+    pct: number | null;
+  }>;
 };
+
+/** W, L or T for one game line, or blank when the game has no score. */
+function resultLetter(mine: number | null, theirs: number | null): string {
+  if (mine === null || theirs === null) return "";
+  if (mine > theirs) return "W";
+  if (mine < theirs) return "L";
+  return "T";
+}
+
+/** The A and B player's totals across a team's games. */
+function partnerTotals(lines: PlayerLine[]) {
+  const labels = lines[0]?.partners.map((partner) => partner.label) ?? ["A", "B"];
+  return labels.map((label, index) => {
+    let ringers = 0;
+    let shoes = 0;
+    for (const line of lines) {
+      const partner = line.partners[index];
+      if (!partner || partner.ringers === null || !partner.shoes) continue;
+      ringers += partner.ringers;
+      shoes += partner.shoes;
+    }
+    return {
+      label,
+      ringers,
+      shoes,
+      pct: shoes > 0 ? (ringers / shoes) * 100 : null,
+    };
+  });
+}
 
 function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
   return gamesFor(klass, entrant.id).map((game) => {
@@ -361,12 +395,23 @@ function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
     const ringers = first ? game.p1Ringers : game.p2Ringers;
     const shoes = gameShoes(game, klass);
     const sideLines = (first ? game.p1Lines : game.p2Lines) ?? [];
-    const partners = (entrant.partners ?? []).map((partner, index) => ({
-      label: index === 0 ? "A" : "B",
-      ringers:
-        sideLines.find((one) => one.playerId === partner.playerId)?.ringers ??
-        null,
-    }));
+    const people = entrant.partners ?? [];
+    // A partner's percentage divides by the shoes that partner threw: the
+    // team's shoes shared between the two of them, never the team's whole figure.
+    const each = shoes ? Math.round(shoes / 2) : null;
+    const partners = [0, 1].map((index) => {
+      const person = people[index];
+      const ringers = person
+        ? (sideLines.find((one) => one.playerId === person.playerId)
+            ?.ringers ?? null)
+        : null;
+      return {
+        label: index === 0 ? "A" : "B",
+        ringers,
+        shoes: ringers !== null ? each : null,
+        pct: ringers !== null && each ? (ringers / each) * 100 : null,
+      };
+    });
 
     return {
       game,
@@ -582,13 +627,20 @@ function ClassResults({
             <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
               {rows.map((row) => {
                 const lines = playerLines(klass, row.entrant);
+                const totals = partnerTotals(lines);
+                const doubles = isDoubles(klass);
                 return (
                   <div key={row.entrant.id} className="break-inside-avoid">
                     <p className="text-[10px] font-semibold">
                       {row.place}. {row.entrant.name}
                       {row.entrant.partners?.length ? (
                         <span className="ml-1 text-[8px] font-normal">
-                          {partnersLabel(row.entrant)}
+                          {row.entrant.partners
+                            .map(
+                              (partner, index) =>
+                                `${index === 0 ? "A" : "B"} ${partner.name}`,
+                            )
+                            .join(" / ")}
                         </span>
                       ) : null}
                       <span className="ml-2 font-normal tabular-nums">
@@ -599,93 +651,219 @@ function ClassResults({
                     {lines.length === 0 ? (
                       <p className="ml-4 text-[9px] italic">No games.</p>
                     ) : (
-                      <table className="w-full table-fixed border-collapse text-[9px]">
+                      <table
+                        className={`w-full table-fixed border-collapse text-[9px] ${
+                          doubles
+                            ? "[&_thead_th]:whitespace-nowrap [&_thead_th]:text-[8px]"
+                            : ""
+                        }`}
+                      >
                         <colgroup>
-                          <col />
-                          <col style={{ width: "32pt" }} />
-                          <col style={{ width: "16pt" }} />
-                          {isDoubles(klass) ? (
+                          {doubles ? (
                             <>
-                              <col style={{ width: "13pt" }} />
-                              <col style={{ width: "13pt" }} />
+                              <col style={{ width: "12pt" }} />
+                              <col />
+                              <col style={{ width: "15pt" }} />
+                              <col style={{ width: "18pt" }} />
+                              <col style={{ width: "17pt" }} />
+                              <col style={{ width: "14pt" }} />
+                              <col style={{ width: "14pt" }} />
+                              <col style={{ width: "17pt" }} />
+                              <col style={{ width: "17pt" }} />
+                              <col style={{ width: "25pt" }} />
+                              <col style={{ width: "25pt" }} />
                             </>
-                          ) : null}
-                          <col style={{ width: "17pt" }} />
-                          <col style={{ width: "26pt" }} />
+                          ) : (
+                            <>
+                              <col />
+                              <col style={{ width: "32pt" }} />
+                              <col style={{ width: "16pt" }} />
+                              <col style={{ width: "17pt" }} />
+                              <col style={{ width: "26pt" }} />
+                            </>
+                          )}
                         </colgroup>
                         <thead>
                           <tr className={`border-b ${RULE} text-left`}>
-                            <th className="pb-0.5 pl-4 pr-1 font-normal">
-                              Opponent
-                            </th>
-                            <th className="pb-0.5 pr-1 text-right font-normal">
-                              Score
-                            </th>
-                            <th className="pb-0.5 pr-1 text-right font-normal">R</th>
-                            {isDoubles(klass) ? (
+                            {doubles ? (
                               <>
-                                <th className="pb-0.5 pr-1 text-right font-normal">
-                                  A
+                                <th className="pb-0.5 pr-1 font-normal">Crt</th>
+                                <th className="pb-0.5 pr-1 font-normal">
+                                  Opponent
+                                </th>
+                                <th className="pb-0.5 pr-1 text-center font-normal">
+                                  W/L
                                 </th>
                                 <th className="pb-0.5 pr-1 text-right font-normal">
-                                  B
+                                  Score
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  Opp
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  R A
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  R B
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  Sh A
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  Sh B
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  % A
+                                </th>
+                                <th className="pb-0.5 text-right font-normal">
+                                  % B
                                 </th>
                               </>
-                            ) : null}
-                            <th className="pb-0.5 pr-1 text-right font-normal">Sh</th>
-                            <th className="pb-0.5 text-right font-normal">%</th>
+                            ) : (
+                              <>
+                                <th className="pb-0.5 pl-4 pr-1 font-normal">
+                                  Opponent
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  Score
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  R
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  Sh
+                                </th>
+                                <th className="pb-0.5 text-right font-normal">
+                                  %
+                                </th>
+                              </>
+                            )}
                           </tr>
                         </thead>
                         <tbody>
                           {lines.map((line) => (
                             <tr key={line.game.id}>
-                              <td className="truncate pl-4 pr-1">
-                                {line.opponent?.name ?? "—"}
-                              </td>
-                              <td className="pr-1 text-right tabular-nums">
-                                {line.mine ?? "–"}/{line.theirs ?? "–"}
-                              </td>
-                              <td className="pr-1 text-right tabular-nums">
-                                {line.ringers ?? "–"}
-                              </td>
-                              {isDoubles(klass)
-                                ? line.partners.map((partner) => (
+                              {doubles ? (
+                                <>
+                                  <td className="pr-1 tabular-nums">
+                                    {line.game.court}
+                                  </td>
+                                  <td className="truncate pr-1">
+                                    {line.opponent?.name ?? "—"}
+                                  </td>
+                                  <td className="pr-1 text-center">
+                                    {resultLetter(line.mine, line.theirs)}
+                                  </td>
+                                  <td className="pr-1 text-right tabular-nums">
+                                    {line.mine ?? "–"}
+                                  </td>
+                                  <td className="pr-1 text-right tabular-nums">
+                                    {line.theirs ?? "–"}
+                                  </td>
+                                  {line.partners.map((partner) => (
                                     <td
-                                      key={partner.label}
+                                      key={`r-${partner.label}`}
                                       className="pr-1 text-right tabular-nums"
                                     >
                                       {partner.ringers ?? "–"}
                                     </td>
-                                  ))
-                                : null}
-                              <td className="pr-1 text-right tabular-nums">
-                                {line.shoes ?? "–"}
-                              </td>
-                              <td className="text-right tabular-nums">
-                                {line.pct === null ? "–" : line.pct.toFixed(2)}
-                              </td>
+                                  ))}
+                                  {line.partners.map((partner) => (
+                                    <td
+                                      key={`s-${partner.label}`}
+                                      className="pr-1 text-right tabular-nums"
+                                    >
+                                      {partner.shoes ?? "–"}
+                                    </td>
+                                  ))}
+                                  {line.partners.map((partner) => (
+                                    <td
+                                      key={`p-${partner.label}`}
+                                      className="text-right tabular-nums"
+                                    >
+                                      {partner.pct === null
+                                        ? "–"
+                                        : partner.pct.toFixed(2)}
+                                    </td>
+                                  ))}
+                                </>
+                              ) : (
+                                <>
+                                  <td className="truncate pl-4 pr-1">
+                                    {line.opponent?.name ?? "—"}
+                                  </td>
+                                  <td className="pr-1 text-right tabular-nums">
+                                    {line.mine ?? "–"}/{line.theirs ?? "–"}
+                                  </td>
+                                  <td className="pr-1 text-right tabular-nums">
+                                    {line.ringers ?? "–"}
+                                  </td>
+                                  <td className="pr-1 text-right tabular-nums">
+                                    {line.shoes ?? "–"}
+                                  </td>
+                                  <td className="text-right tabular-nums">
+                                    {line.pct === null
+                                      ? "–"
+                                      : line.pct.toFixed(2)}
+                                  </td>
+                                </>
+                              )}
                             </tr>
                           ))}
                           <tr className={`border-t ${RULE} font-semibold`}>
-                            <td className="pl-4" />
-                            <td className="pr-1 text-right tabular-nums">
-                              {row.points}
-                            </td>
-                            <td className="pr-1 text-right tabular-nums">
-                              {row.ringers}
-                            </td>
-                            {isDoubles(klass) ? (
+                            {doubles ? (
                               <>
                                 <td />
+                                <td className="pr-1">Total</td>
                                 <td />
+                                <td className="pr-1 text-right tabular-nums">
+                                  {row.points}
+                                </td>
+                                <td />
+                                {totals.map((total) => (
+                                  <td
+                                    key={`tr-${total.label}`}
+                                    className="pr-1 text-right tabular-nums"
+                                  >
+                                    {total.ringers}
+                                  </td>
+                                ))}
+                                {totals.map((total) => (
+                                  <td
+                                    key={`ts-${total.label}`}
+                                    className="pr-1 text-right tabular-nums"
+                                  >
+                                    {total.shoes}
+                                  </td>
+                                ))}
+                                {totals.map((total) => (
+                                  <td
+                                    key={`tp-${total.label}`}
+                                    className="text-right tabular-nums"
+                                  >
+                                    {total.pct === null
+                                      ? "–"
+                                      : total.pct.toFixed(2)}
+                                  </td>
+                                ))}
                               </>
-                            ) : null}
-                            <td className="pr-1 text-right tabular-nums">
-                              {row.shoes}
-                            </td>
-                            <td className="text-right tabular-nums">
-                              {row.ringerPct.toFixed(2)}
-                            </td>
+                            ) : (
+                              <>
+                                <td className="pl-4" />
+                                <td className="pr-1 text-right tabular-nums">
+                                  {row.points}
+                                </td>
+                                <td className="pr-1 text-right tabular-nums">
+                                  {row.ringers}
+                                </td>
+                                <td className="pr-1 text-right tabular-nums">
+                                  {row.shoes}
+                                </td>
+                                <td className="text-right tabular-nums">
+                                  {row.ringerPct.toFixed(2)}
+                                </td>
+                              </>
+                            )}
                           </tr>
                         </tbody>
                       </table>
