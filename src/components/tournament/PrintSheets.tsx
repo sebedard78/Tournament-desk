@@ -346,6 +346,8 @@ type PlayerLine = {
   shoes: number | null;
   /** Ringers per shoe in this game, as a percentage. */
   pct: number | null;
+  /** Doubles: each partner's own ringers in this game, as A and B. */
+  partners: Array<{ label: string; ringers: number | null }>;
 };
 
 function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
@@ -358,6 +360,13 @@ function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
     const theirs = first ? game.p2Points : game.p1Points;
     const ringers = first ? game.p1Ringers : game.p2Ringers;
     const shoes = gameShoes(game, klass);
+    const sideLines = (first ? game.p1Lines : game.p2Lines) ?? [];
+    const partners = (entrant.partners ?? []).map((partner, index) => ({
+      label: index === 0 ? "A" : "B",
+      ringers:
+        sideLines.find((one) => one.playerId === partner.playerId)?.ringers ??
+        null,
+    }));
 
     return {
       game,
@@ -367,62 +376,7 @@ function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
       ringers,
       shoes,
       pct: ringers !== null && shoes ? (ringers / shoes) * 100 : null,
-    };
-  });
-}
-
-/** One partner's own figures on a doubles team, as HSMaster lists A and B. */
-type PartnerScore = {
-  playerId: number;
-  /** `A` for the higher average, `B` for the other, as HSMaster prints them. */
-  label: string;
-  name: string;
-  ringers: number;
-  shoes: number;
-  /** Games that carry this partner's own ringers. */
-  games: number;
-  pct: number | null;
-};
-
-/**
- * Each partner's own ringers, and the shoes that partner threw.
- *
- * eShoe keeps one score a team, so a refresh splits the team's ringers between
- * the partners on every game. A partner's percentage uses the shoes that
- * partner threw: the team's shoes shared between the two of them, never the
- * team's whole figure.
- */
-function partnerScores(
-  klass: TournamentClass,
-  entrant: Entrant,
-): PartnerScore[] {
-  const partners = entrant.partners ?? [];
-  if (partners.length === 0) return [];
-
-  return partners.map((partner, index) => {
-    let ringers = 0;
-    let shoes = 0;
-    let games = 0;
-
-    for (const game of gamesFor(klass, entrant.id)) {
-      const first = game.p1Id === entrant.id;
-      const lines = (first ? game.p1Lines : game.p2Lines) ?? [];
-      const line = lines.find((one) => one.playerId === partner.playerId);
-      const total = gameShoes(game, klass);
-      if (!line || line.ringers === null || !total) continue;
-      ringers += line.ringers;
-      shoes += Math.round(total / partners.length);
-      games += 1;
-    }
-
-    return {
-      playerId: partner.playerId,
-      label: index === 0 ? "A" : "B",
-      name: partner.name,
-      ringers,
-      shoes,
-      games,
-      pct: shoes > 0 ? (ringers / shoes) * 100 : null,
+      partners,
     };
   });
 }
@@ -566,8 +520,6 @@ function ClassResults({
                 <th className="pb-0.5 pr-1 font-normal">Name</th>
                 <th className="w-11 pb-0.5 pr-1 text-right font-normal">Entry%</th>
                 <th className="w-7 pb-0.5 pr-1 text-right font-normal">Hcp</th>
-                <th className="w-12 pb-0.5 pr-1 text-right font-normal">eShoe#</th>
-                <th className="w-16 pb-0.5 pr-1 font-normal">Div</th>
                 <th className="w-7 pb-0.5 pr-1 text-right font-normal">Won</th>
                 <th className="w-7 pb-0.5 pr-1 text-right font-normal">Lost</th>
                 {anyTies ? (
@@ -599,12 +551,6 @@ function ClassResults({
                   <td className="py-0.5 pr-1 text-right tabular-nums">
                     {row.handicap}
                   </td>
-                  <td className="py-0.5 pr-1 text-right tabular-nums">
-                    {row.entrant.playerId}
-                  </td>
-                  <td className="truncate py-0.5 pr-1">
-                    {row.entrant.division || "—"}
-                  </td>
                   <td className="py-0.5 pr-1 text-right tabular-nums">{row.wins}</td>
                   <td className="py-0.5 pr-1 text-right tabular-nums">{row.losses}</td>
                   {anyTies ? (
@@ -628,46 +574,6 @@ function ClassResults({
               ))}
             </tbody>
           </table>
-
-          {/* Doubles: each partner's own ringers, as HSMaster lists the A and B
-              player of every team. The percentage divides by the shoes that
-              partner threw, never by the team's whole figure. */}
-          {isDoubles(klass) ? (
-            <div className="mt-2 break-inside-avoid">
-              <table className="w-full border-collapse text-[9px]">
-                <thead>
-                  <tr className={`border-y ${RULE} text-left`}>
-                    <th className="w-6 py-0.5 pr-1 font-normal">A/B</th>
-                    <th className="py-0.5 pr-1 font-normal">Player</th>
-                    <th className="py-0.5 pr-1 font-normal">Team</th>
-                    <th className="w-10 py-0.5 pr-1 text-right font-normal">Rgrs</th>
-                    <th className="w-9 py-0.5 pr-1 text-right font-normal">Sh</th>
-                    <th className="w-10 py-0.5 text-right font-normal">R%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.flatMap((row) =>
-                    partnerScores(klass, row.entrant).map((score) => (
-                      <tr key={`${row.entrant.id}-${score.playerId}`}>
-                        <td className="py-0.5 pr-1 tabular-nums">{score.label}</td>
-                        <td className="py-0.5 pr-1 font-medium">{score.name}</td>
-                        <td className="truncate py-0.5 pr-1">{row.entrant.name}</td>
-                        <td className="py-0.5 pr-1 text-right tabular-nums">
-                          {score.games === 0 ? "–" : score.ringers}
-                        </td>
-                        <td className="py-0.5 pr-1 text-right tabular-nums">
-                          {score.games === 0 ? "–" : score.shoes}
-                        </td>
-                        <td className="py-0.5 text-right tabular-nums">
-                          {score.pct === null ? "–" : score.pct.toFixed(2)}
-                        </td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
 
           {/* Each player's games, as HSMaster prints them: a block per
               player, two across, with a totals line under the games. The
@@ -698,6 +604,12 @@ function ClassResults({
                           <col />
                           <col style={{ width: "32pt" }} />
                           <col style={{ width: "16pt" }} />
+                          {isDoubles(klass) ? (
+                            <>
+                              <col style={{ width: "13pt" }} />
+                              <col style={{ width: "13pt" }} />
+                            </>
+                          ) : null}
                           <col style={{ width: "17pt" }} />
                           <col style={{ width: "26pt" }} />
                         </colgroup>
@@ -710,6 +622,16 @@ function ClassResults({
                               Score
                             </th>
                             <th className="pb-0.5 pr-1 text-right font-normal">R</th>
+                            {isDoubles(klass) ? (
+                              <>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  A
+                                </th>
+                                <th className="pb-0.5 pr-1 text-right font-normal">
+                                  B
+                                </th>
+                              </>
+                            ) : null}
                             <th className="pb-0.5 pr-1 text-right font-normal">Sh</th>
                             <th className="pb-0.5 text-right font-normal">%</th>
                           </tr>
@@ -726,6 +648,16 @@ function ClassResults({
                               <td className="pr-1 text-right tabular-nums">
                                 {line.ringers ?? "–"}
                               </td>
+                              {isDoubles(klass)
+                                ? line.partners.map((partner) => (
+                                    <td
+                                      key={partner.label}
+                                      className="pr-1 text-right tabular-nums"
+                                    >
+                                      {partner.ringers ?? "–"}
+                                    </td>
+                                  ))
+                                : null}
                               <td className="pr-1 text-right tabular-nums">
                                 {line.shoes ?? "–"}
                               </td>
@@ -742,6 +674,12 @@ function ClassResults({
                             <td className="pr-1 text-right tabular-nums">
                               {row.ringers}
                             </td>
+                            {isDoubles(klass) ? (
+                              <>
+                                <td />
+                                <td />
+                              </>
+                            ) : null}
                             <td className="pr-1 text-right tabular-nums">
                               {row.shoes}
                             </td>
@@ -749,26 +687,6 @@ function ClassResults({
                               {row.ringerPct.toFixed(2)}
                             </td>
                           </tr>
-                          {/* The team's figures above, then each partner's own. */}
-                          {partnerScores(klass, row.entrant).map((score) => (
-                            <tr key={score.playerId}>
-                              <td className="truncate pl-4 pr-1">
-                                {score.label} {score.name}
-                              </td>
-                              <td />
-                              <td className="pr-1 text-right tabular-nums">
-                                {score.games === 0 ? "–" : score.ringers}
-                              </td>
-                              <td className="pr-1 text-right tabular-nums">
-                                {score.games === 0 ? "–" : score.shoes}
-                              </td>
-                              <td className="text-right tabular-nums">
-                                {score.pct === null
-                                  ? "–"
-                                  : score.pct.toFixed(2)}
-                              </td>
-                            </tr>
-                          ))}
                         </tbody>
                       </table>
                     )}
