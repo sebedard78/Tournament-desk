@@ -24,9 +24,9 @@ import {
  * panels: the lineup a director pins up when entries close, one round robin
  * card per player for the scorekeepers, and the results sheet from the scores.
  *
- * The cards follow HSMaster: a card is one player's schedule, two cards print
- * on a page and the director cuts them apart with scissors, so each card
- * carries the tournament name and the class by itself.
+ * The cards follow HSMaster: a card is one player's schedule, four cards print
+ * on a landscape page and the director cuts them apart with scissors, so each
+ * card carries the tournament name and the class by itself.
  */
 export type PrintJob =
   | { kind: "lineup" }
@@ -197,26 +197,55 @@ function PlayerCard({
 }) {
   const handicap = handicapPoints(entrant.entryPct, classBase(klass), klass.handicapPct);
   const games = gamesFor(klass, entrant.id);
+  const doubles = isDoubles(klass);
+  // Doubles adds a ringer column for each partner, leaving less room for the
+  // opponent's name. The columns keep the cards the same size on every sheet.
+  const columns = doubles
+    ? "34px 26px minmax(0, 1fr) 64px 64px 58px 58px 38px"
+    : "34px 26px minmax(0, 1fr) 66px 66px 62px 38px";
+  const cellText =
+    games.length > 12
+      ? "text-[10px]"
+      : games.length > 8
+        ? "text-[12px]"
+        : "text-[16px]";
+  const headerText = doubles
+    ? games.length > 8
+      ? "text-[8px]"
+      : "text-[10px]"
+    : games.length > 8
+      ? "text-[9px]"
+      : "text-[11px]";
+  const scoreCell = (key: string) => (
+    <div key={key} className="flex items-center px-1 py-0.5">
+      <span className={`block h-full max-h-12 w-full border ${RULE}`} />
+    </div>
+  );
 
   return (
     <div className={`print-card card-half border-2 ${RULE}`}>
       <div
-        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2 py-0.5 text-[11px] uppercase tracking-[0.12em]`}
+        className={`flex items-baseline justify-between gap-2 border-b ${RULE} px-2.5 py-1 text-[12px] uppercase tracking-[0.12em]`}
       >
         <span className="truncate font-semibold">{tournament.name}</span>
         <span className="shrink-0">Class {klass.name}</span>
       </div>
 
-      <div className="flex items-end justify-between gap-2 px-2 pb-0.5 pt-1">
-        <p className="truncate text-[16px] font-semibold leading-tight">
-          {entrant.name}
+      <div className="flex items-end justify-between gap-2 px-2.5 pb-1 pt-1.5">
+        <p className="min-w-0 flex-1 text-[19px] font-semibold leading-tight">
+          <span className="block truncate">{entrant.name}</span>
           {entrant.partners?.length ? (
-            <span className="block text-[11px] font-normal leading-tight">
-              {partnersLabel(entrant)}
+            <span className="block truncate text-[12px] font-normal leading-tight">
+              {entrant.partners
+                .map(
+                  (partner, index) =>
+                    `${index === 0 ? "A" : "B"} ${partner.name}`,
+                )
+                .join(" / ")}
             </span>
           ) : null}
         </p>
-        <p className="flex shrink-0 gap-2 text-[11px] tabular-nums">
+        <p className="flex shrink-0 gap-2 text-[12px] tabular-nums">
           <span>#{entrant.seed}</span>
           <span>{entrant.entryPct.toFixed(2)}%</span>
           <span>{handicap > 0 ? `Hcp +${handicap}` : "Scratch"}</span>
@@ -224,66 +253,84 @@ function PlayerCard({
       </div>
 
       {games.length === 0 ? (
-        <p className="px-2 py-3 text-[12px] italic">No games yet: build the draw.</p>
+        <p className="flex-1 px-2.5 py-3 text-[13px] italic">
+          No games yet: build the draw.
+        </p>
       ) : (
-        <table className="w-full table-fixed border-collapse text-[14px]">
-          <colgroup>
-            <col style={{ width: "28pt" }} />
-            <col style={{ width: "24pt" }} />
-            <col />
-            <col style={{ width: "54pt" }} />
-            <col style={{ width: "54pt" }} />
-            <col style={{ width: "54pt" }} />
-            <col style={{ width: "30pt" }} />
-          </colgroup>
-          <thead>
-            <tr className={`border-y ${RULE} text-left uppercase tracking-[0.04em]`}>
-              <th className="py-0.5 pl-2 pr-1">Gm</th>
-              <th className="py-0.5 pr-1">Ct</th>
-              <th className="py-0.5 pr-1">Opponent</th>
-              <th className="px-1 py-0.5 text-center">My score</th>
-              <th className="px-1 py-0.5 text-center">Opp score</th>
-              <th className="px-1 py-0.5 text-center">Ringers</th>
-              <th className="py-0.5 pr-1 text-center">Won</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div className={`flex min-h-0 flex-1 flex-col ${cellText}`}>
+          <div
+            className={`grid border-y ${RULE} leading-[1.1] uppercase tracking-[0.04em] ${headerText}`}
+            style={{ gridTemplateColumns: columns }}
+          >
+            <div className="py-1 pl-2.5 pr-1">Gm</div>
+            <div className="py-1 pr-1">Ct</div>
+            <div className="py-1 pr-1">Opponent</div>
+            <div className="px-1 py-1 text-center">My score</div>
+            <div className="px-1 py-1 text-center">Opp score</div>
+            {doubles ? (
+              <>
+                <div className="px-1 py-1 text-center">
+                  Ringers
+                  <span className="block">A</span>
+                </div>
+                <div className="px-1 py-1 text-center">
+                  Ringers
+                  <span className="block">B</span>
+                </div>
+              </>
+            ) : (
+              <div className="px-1 py-1 text-center">Ringers</div>
+            )}
+            <div className="py-1 pr-1 text-center">Won</div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
             {games.map((game) => {
               const theirsId = game.p1Id === entrant.id ? game.p2Id : game.p1Id;
               const opponent = klass.entrants.find((entry) => entry.id === theirsId);
               return (
-                <tr key={game.id} className={`border-b ${RULE}`}>
-                  <td className="py-0.5 pl-2 pr-1 tabular-nums">{game.round}</td>
-                  <td className="py-0.5 pr-1 tabular-nums">{game.court}</td>
-                  <td className="truncate py-0.5 pr-1 font-medium">
-                    {opponent?.name ?? "—"}
-                    {opponent ? (
-                      <span className="ml-1 font-normal tabular-nums text-[10px]">
-                        #{opponent.seed}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-7 border ${RULE}`} />
-                  </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-7 border ${RULE}`} />
-                  </td>
-                  <td className="px-1 py-0.5 align-middle">
-                    <span className={`block h-7 border ${RULE}`} />
-                  </td>
-                  <td className="py-0.5 pr-1 text-center text-[15px] leading-6">
-                    ☐
-                  </td>
-                </tr>
+                <div
+                  key={game.id}
+                  className={`grid min-h-0 flex-1 items-stretch border-b ${RULE}`}
+                  style={{ gridTemplateColumns: columns }}
+                >
+                  <div className="flex items-center py-0.5 pl-2.5 pr-1 tabular-nums">
+                    {game.round}
+                  </div>
+                  <div className="flex items-center py-0.5 pr-1 tabular-nums">
+                    {game.court}
+                  </div>
+                  <div className="flex min-w-0 items-center py-0.5 pr-1 font-medium">
+                    <span className="truncate">
+                      {opponent?.name ?? "—"}
+                      {opponent ? (
+                        <span className="ml-1 text-[10px] font-normal tabular-nums">
+                          #{opponent.seed}
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                  {scoreCell("my")}
+                  {scoreCell("opp")}
+                  {doubles ? (
+                    <>
+                      {scoreCell("ra")}
+                      {scoreCell("rb")}
+                    </>
+                  ) : (
+                    scoreCell("r")
+                  )}
+                  <div className="flex items-center justify-center py-0.5 pr-1">
+                    <span className="text-[17px] leading-none">☐</span>
+                  </div>
+                </div>
               );
             })}
-          </tbody>
-        </table>
+          </div>
+        </div>
       )}
 
       <div
-        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2 py-0.5 text-[11px] uppercase tracking-[0.1em]`}
+        className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t ${RULE} px-2.5 py-1 text-[11px] uppercase tracking-[0.1em]`}
       >
         <span>
           {dayLabel(tournament.date)}

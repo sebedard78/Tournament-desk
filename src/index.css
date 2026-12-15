@@ -231,15 +231,17 @@ html[data-desk] table {
     page-break-inside: avoid;
   }
 
-  /* HSMaster puts two round robin cards on a page for the director to cut
-     apart. Four landscape cards fit a page, and a card never splits. */
+  /* Four round robin cards fill a letter landscape page, two across and two
+     down, so the director cuts them apart with one pass of the scissors. The
+     rows have their own height so the cards still fill the page even when a
+     printer or browser does not stretch the grid to the page height. */
 
   .card-page {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-rows: 93mm 93mm;
     gap: 4mm;
-    height: 188mm;
+    height: 190mm;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -247,6 +249,7 @@ html[data-desk] table {
   .card-half {
     display: flex;
     flex-direction: column;
+    height: 93mm;
     min-height: 0;
     overflow: hidden;
   }
