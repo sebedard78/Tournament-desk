@@ -80,12 +80,35 @@ export function TeamsPanel({
       return;
     }
     const name = teamName.trim() || suggestedName(first, second);
+
+    // The two players may already be in the class on their own, each pulled
+    // from eShoe as one row. They are not teams, so they leave when the team
+    // takes them, and their games leave with them.
+    const taken = new Set([first.playerId, second.playerId]);
+    const kept = klass.entrants.filter(
+      (entry) =>
+        (entry.partners?.length ?? 0) > 0 || !taken.has(entry.playerId),
+    );
+    const gone = new Set(
+      klass.entrants
+        .filter((entry) => !kept.includes(entry))
+        .map((entry) => entry.id),
+    );
     const entrant = teamEntrant({
       name,
       partners: [toPartner(first), toPartner(second)],
-      seed: klass.entrants.length + 1,
+      seed: kept.length + 1,
     });
-    onChange({ ...klass, entrants: [...klass.entrants, entrant] });
+    onChange({
+      ...klass,
+      entrants: [...kept, entrant].map((entry, index) => ({
+        ...entry,
+        seed: index + 1,
+      })),
+      games: klass.games.filter(
+        (game) => !gone.has(game.p1Id) && !gone.has(game.p2Id),
+      ),
+    });
     setTeamName("");
     setFirst(null);
     setSecond(null);

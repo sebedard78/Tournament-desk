@@ -17,9 +17,18 @@ import {
 } from "./eshoeEvent";
 import {
   createTournament,
+  withTeamEntrants,
   withWaitingList,
   type Tournament,
 } from "./tournament";
+
+/** A doubles class shows its teams, never the players a team already holds. */
+function tidied(tournament: Tournament): Tournament {
+  return {
+    ...tournament,
+    classes: tournament.classes.map(withTeamEntrants),
+  };
+}
 
 const KEY = "ringer.tournaments.v1";
 const EMPTY: Tournament[] = [];
@@ -33,7 +42,7 @@ function read(): Tournament[] {
     const raw = localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     cache = Array.isArray(parsed)
-      ? (parsed as Tournament[]).map(withWaitingList)
+      ? (parsed as Tournament[]).map(withWaitingList).map(tidied)
       : [];
   } catch {
     cache = [];
@@ -145,7 +154,7 @@ export function usePullIntoBook() {
         director: pulled.director,
       });
 
-    const tournament = withPulledSetup(base, pulled, signed);
+    const tournament = tidied(withPulledSetup(base, pulled, signed));
     write(
       existing
         ? book.map((entry) =>

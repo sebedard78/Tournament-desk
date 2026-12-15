@@ -389,6 +389,43 @@ export function sortIntoClasses(tournament: Tournament): Tournament {
   return { ...tournament, entries: [], classes };
 }
 
+/**
+ * A doubles class keeps teams, not the players a team already holds.
+ *
+ * A class pulled from eShoe starts with one row a player. Once a team is made
+ * from two of them, the player rows are gone work: they are not teams, and the
+ * games that name them belong to no team in this class. They are dropped so the
+ * class shows its teams and nothing else.
+ */
+export function withTeamEntrants(klass: TournamentClass): TournamentClass {
+  if (klass.format !== "doubles") return klass;
+
+  const partnered = new Set<number>();
+  for (const entrant of klass.entrants) {
+    for (const partner of entrant.partners ?? []) {
+      partnered.add(partner.playerId);
+    }
+  }
+  if (partnered.size === 0) return klass;
+
+  const loose = klass.entrants.filter(
+    (entrant) =>
+      (entrant.partners?.length ?? 0) === 0 && partnered.has(entrant.playerId),
+  );
+  if (loose.length === 0) return klass;
+
+  const gone = new Set(loose.map((entrant) => entrant.id));
+  return {
+    ...klass,
+    entrants: klass.entrants
+      .filter((entrant) => !gone.has(entrant.id))
+      .map((entrant, index) => ({ ...entrant, seed: index + 1 })),
+    games: klass.games.filter(
+      (game) => !gone.has(game.p1Id) && !gone.has(game.p2Id),
+    ),
+  };
+}
+
 /** A book saved before the waiting list existed has no `entries` field. */
 export function withWaitingList(tournament: Tournament): Tournament {
   const entries = Array.isArray(tournament.entries) ? tournament.entries : [];

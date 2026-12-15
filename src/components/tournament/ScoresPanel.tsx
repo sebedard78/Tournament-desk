@@ -238,70 +238,85 @@ export function ScoresPanel({
           </TableHeader>
           <TableBody>
             {klass.games.map((game) => {
-              /** One score cell: a box a player in singles, a box each in doubles. */
-              const scoreCell = (side: "p1" | "p2", field: "points" | "ringers") => (
-                <TableCell className="align-top">
-                  {doubles ? (
-                    <div className="space-y-1">
-                      {sideLines(game, side).map((line) => {
-                        const who = peopleNames.get(line.playerId) ?? "Partner";
-                        return (
-                          <Input
-                            key={line.playerId}
-                            type="number"
-                            min={0}
-                            max={field === "points" ? cap : undefined}
-                            inputMode="numeric"
-                            value={line[field] ?? ""}
-                            onChange={(event) =>
-                              setLine(
-                                game.id,
-                                side,
-                                line.playerId,
-                                field,
-                                event.target.value,
-                              )
-                            }
-                            className="h-7 w-16 tabular-nums"
-                            aria-label={`Game ${game.round} ${who} ${field}`}
-                          />
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <Input
-                      type="number"
-                      min={0}
-                      max={field === "points" ? cap : undefined}
-                      inputMode="numeric"
-                      value={
-                        field === "points"
-                          ? ((side === "p1" ? game.p1Points : game.p2Points) ?? "")
-                          : ((side === "p1" ? game.p1Ringers : game.p2Ringers) ?? "")
-                      }
-                      onChange={(event) =>
-                        setScore(
-                          game.id,
+              /**
+               * One score cell: a box a player in singles, a box for each partner
+               * in doubles. A doubles score that came from eShoe as one team total
+               * stays on show under the boxes until the partners are typed.
+               */
+              const scoreCell = (side: "p1" | "p2", field: "points" | "ringers") => {
+                const lines = doubles ? sideLines(game, side) : [];
+                const stored =
+                  side === "p1" ? game.p1Lines?.length ?? 0 : game.p2Lines?.length ?? 0;
+                const points = side === "p1" ? game.p1Points : game.p2Points;
+                const ringers = side === "p1" ? game.p1Ringers : game.p2Ringers;
+
+                return (
+                  <TableCell className="align-top">
+                    {doubles ? (
+                      <div className="space-y-1">
+                        {lines.map((line) => {
+                          const who = peopleNames.get(line.playerId) ?? "Partner";
+                          return (
+                            <Input
+                              key={line.playerId}
+                              type="number"
+                              min={0}
+                              max={field === "points" ? cap : undefined}
+                              inputMode="numeric"
+                              value={line[field] ?? ""}
+                              onChange={(event) =>
+                                setLine(
+                                  game.id,
+                                  side,
+                                  line.playerId,
+                                  field,
+                                  event.target.value,
+                                )
+                              }
+                              className="h-7 w-16 tabular-nums"
+                              aria-label={`Game ${game.round} ${who} ${field}`}
+                            />
+                          );
+                        })}
+                        {field === "points" &&
+                        stored === 0 &&
+                        (points !== null || ringers !== null) ? (
+                          <p className="text-[10px] leading-4 text-muted-foreground">
+                            eShoe: {points ?? "–"} pts · {ringers ?? "–"} rgrs
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <Input
+                        type="number"
+                        min={0}
+                        max={field === "points" ? cap : undefined}
+                        inputMode="numeric"
+                        value={field === "points" ? points ?? "" : ringers ?? ""}
+                        onChange={(event) =>
+                          setScore(
+                            game.id,
+                            side === "p1"
+                              ? field === "points"
+                                ? "p1Points"
+                                : "p1Ringers"
+                              : field === "points"
+                                ? "p2Points"
+                                : "p2Ringers",
+                            event.target.value,
+                          )
+                        }
+                        className="h-8 w-16 tabular-nums"
+                        aria-label={
                           side === "p1"
-                            ? field === "points"
-                              ? "p1Points"
-                              : "p1Ringers"
-                            : field === "points"
-                              ? "p2Points"
-                              : "p2Ringers",
-                          event.target.value,
-                        )
-                      }
-                      className="h-8 w-16 tabular-nums"
-                      aria-label={
-                        side === "p1"
-                          ? `First player ${field}`
-                          : `Second player ${field}`
-                      }
-                    />
-                  )}
-                </TableCell>
-              );
+                            ? `First player ${field}`
+                            : `Second player ${field}`
+                        }
+                      />
+                    )}
+                  </TableCell>
+                );
+              };
 
               return (
                 <TableRow key={game.id}>
