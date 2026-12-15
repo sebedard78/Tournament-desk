@@ -82,8 +82,10 @@ export function ResultsPanel({
           Send class {klass.name || "—"} to eShoe
         </h2>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          {rows.length} players, {scored} scored game{scored === 1 ? "" : "s"}.
-          Each class goes on its own, the way HSMaster posted it.
+          {payload.Players.length} player
+          {payload.Players.length === 1 ? "" : "s"}, {scored} scored game
+          {scored === 1 ? "" : "s"}. Each class goes on its own, the way HSMaster
+          posted it.
         </p>
       </div>
 
@@ -156,9 +158,10 @@ export function ResultsPanel({
               Post class {klass.name || "—"} to eShoe?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {rows.length} players and their totals go to event{" "}
-              {tournament.eshoeEventId}. eShoe has no undo for this. Check the
-              JSON above first.
+              {payload.Players.length} player
+              {payload.Players.length === 1 ? "" : "s"} and their totals go to
+              event {tournament.eshoeEventId}. eShoe has no undo for this.
+              Check the JSON above first.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

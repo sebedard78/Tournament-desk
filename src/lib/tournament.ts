@@ -881,33 +881,117 @@ export type ResultsPayload = {
 };
 
 /**
+ * One doubles partner's own totals across the team's played games.
+ *
+ * HSMaster keeps the team members' shoes, ringers and high game apart
+ * (`TournamentTeamEntrants.PlayerOneShoes`, `PlayerOneRingers`,
+ * `PlayerOneHiGame` and the same for player two), and posts one row per
+ * partner. Each partner threw the team's shoes shared between the partners.
+ * A game with no per-partner ringers splits the team's ringers between the
+ * partners so the two rows add up to the team.
+ */
+function partnerTotals(
+  klass: TournamentClass,
+  entrant: Entrant,
+  partner: TeamPlayer,
+  index: number,
+): { shoes: number; ringers: number; hiGamePercent: number } {
+  const count = Math.max(entrant.partners?.length ?? 0, 1);
+  let shoes = 0;
+  let ringers = 0;
+  let hiGamePercent = 0;
+
+  for (const game of klass.games) {
+    if (game.p1Id !== entrant.id && game.p2Id !== entrant.id) continue;
+    if (
+      game.p1Points === null ||
+      game.p1Ringers === null ||
+      game.p2Points === null ||
+      game.p2Ringers === null
+    ) {
+      continue;
+    }
+    const first = game.p1Id === entrant.id;
+    const teamRingers = first ? game.p1Ringers : game.p2Ringers;
+    const total = gameShoes(game, klass) ?? 0;
+    const each = Math.round(total / count);
+    const base = Math.floor(teamRingers / count);
+    const rest = teamRingers - base * count;
+    const lines = (first ? game.p1Lines : game.p2Lines) ?? [];
+    const own =
+      lines.find((one) => one.playerId === partner.playerId)?.ringers ??
+      base + (index < rest ? 1 : 0);
+
+    shoes += each;
+    ringers += own;
+    if (each > 0) {
+      const pct = (own / each) * 100;
+      if (pct > hiGamePercent) hiGamePercent = pct;
+    }
+  }
+
+  return { shoes, ringers, hiGamePercent };
+}
+
+/**
  * The `/api/eventresults` body, exactly as HSMaster built it: every value is a
  * string, even the numbers, and `PrevGamePercent` is always null.
+ *
+ * A doubles team sends one row per partner, the way HSMaster posted it. Each
+ * row carries that partner's own card number, name, shoes, ringers and high
+ * game; the points, record and place are the team's, since eShoe scores the
+ * team as one side.
  */
 export function resultsPayload(
   tournament: Tournament,
   klass: TournamentClass,
 ): ResultsPayload {
+  const players: ResultsPlayer[] = [];
+
+  for (const row of standings(klass)) {
+    const partners = row.entrant.partners ?? [];
+
+    if (partners.length === 0) {
+      players.push({
+        PlayerID: String(row.entrant.playerId),
+        PlayerName: row.entrant.name,
+        Shoes: String(row.shoes),
+        Ringers: String(row.ringers),
+        Points: String(row.points),
+        EventClass: klass.name,
+        ClassRank: String(row.place),
+        Wins: String(row.wins),
+        Losses: String(row.losses),
+        HiGamePercent: row.hiGamePercent.toFixed(2),
+        HiGamePoints: String(row.hiGamePoints),
+        PrevGamePercent: null,
+      });
+      continue;
+    }
+
+    partners.forEach((partner, index) => {
+      const own = partnerTotals(klass, row.entrant, partner, index);
+      players.push({
+        PlayerID: String(partner.playerId),
+        PlayerName: partner.name,
+        Shoes: String(own.shoes),
+        Ringers: String(own.ringers),
+        Points: String(row.points),
+        EventClass: klass.name,
+        ClassRank: String(row.place),
+        Wins: String(row.wins),
+        Losses: String(row.losses),
+        HiGamePercent: own.hiGamePercent.toFixed(2),
+        HiGamePoints: String(row.hiGamePoints),
+        PrevGamePercent: null,
+      });
+    });
+  }
+
   return {
     EventID: tournament.eshoeEventId.trim(),
     Token: tournament.eshoeToken.trim(),
-    Players: standings(klass).map((row) => ({
-      // A doubles team posts under its first partner's card.
-      PlayerID: String(
-        row.entrant.partners?.[0]?.playerId ?? row.entrant.playerId,
-      ),
-      PlayerName: row.entrant.name,
-      Shoes: String(row.shoes),
-      Ringers: String(row.ringers),
-      Points: String(row.points),
-      EventClass: klass.name,
-      ClassRank: String(row.place),
-      Wins: String(row.wins),
-      Losses: String(row.losses),
-      HiGamePercent: row.hiGamePercent.toFixed(2),
-      HiGamePoints: String(row.hiGamePoints),
-      PrevGamePercent: null,
-    })),
+    Players: players,
   };
 }
 
