@@ -371,6 +371,62 @@ function playerLines(klass: TournamentClass, entrant: Entrant): PlayerLine[] {
   });
 }
 
+/** One partner's own figures on a doubles team, as HSMaster lists A and B. */
+type PartnerScore = {
+  playerId: number;
+  /** `A` for the higher average, `B` for the other, as HSMaster prints them. */
+  label: string;
+  name: string;
+  ringers: number;
+  shoes: number;
+  /** Games that carry this partner's own ringers. */
+  games: number;
+  pct: number | null;
+};
+
+/**
+ * Each partner's own ringers, and the shoes that partner threw.
+ *
+ * eShoe keeps one score a team, so a refresh splits the team's ringers between
+ * the partners on every game. A partner's percentage uses the shoes that
+ * partner threw: the team's shoes shared between the two of them, never the
+ * team's whole figure.
+ */
+function partnerScores(
+  klass: TournamentClass,
+  entrant: Entrant,
+): PartnerScore[] {
+  const partners = entrant.partners ?? [];
+  if (partners.length === 0) return [];
+
+  return partners.map((partner, index) => {
+    let ringers = 0;
+    let shoes = 0;
+    let games = 0;
+
+    for (const game of gamesFor(klass, entrant.id)) {
+      const first = game.p1Id === entrant.id;
+      const lines = (first ? game.p1Lines : game.p2Lines) ?? [];
+      const line = lines.find((one) => one.playerId === partner.playerId);
+      const total = gameShoes(game, klass);
+      if (!line || line.ringers === null || !total) continue;
+      ringers += line.ringers;
+      shoes += Math.round(total / partners.length);
+      games += 1;
+    }
+
+    return {
+      playerId: partner.playerId,
+      label: index === 0 ? "A" : "B",
+      name: partner.name,
+      ringers,
+      shoes,
+      games,
+      pct: shoes > 0 ? (ringers / shoes) * 100 : null,
+    };
+  });
+}
+
 /**
  * Wins against the players on the same record, the HSMaster `H1H` column.
  * Only a tie can be broken this way, so a player alone on their record shows 0.
@@ -573,6 +629,46 @@ function ClassResults({
             </tbody>
           </table>
 
+          {/* Doubles: each partner's own ringers, as HSMaster lists the A and B
+              player of every team. The percentage divides by the shoes that
+              partner threw, never by the team's whole figure. */}
+          {isDoubles(klass) ? (
+            <div className="mt-2 break-inside-avoid">
+              <table className="w-full border-collapse text-[9px]">
+                <thead>
+                  <tr className={`border-y ${RULE} text-left`}>
+                    <th className="w-6 py-0.5 pr-1 font-normal">A/B</th>
+                    <th className="py-0.5 pr-1 font-normal">Player</th>
+                    <th className="py-0.5 pr-1 font-normal">Team</th>
+                    <th className="w-10 py-0.5 pr-1 text-right font-normal">Rgrs</th>
+                    <th className="w-9 py-0.5 pr-1 text-right font-normal">Sh</th>
+                    <th className="w-10 py-0.5 text-right font-normal">R%</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.flatMap((row) =>
+                    partnerScores(klass, row.entrant).map((score) => (
+                      <tr key={`${row.entrant.id}-${score.playerId}`}>
+                        <td className="py-0.5 pr-1 tabular-nums">{score.label}</td>
+                        <td className="py-0.5 pr-1 font-medium">{score.name}</td>
+                        <td className="truncate py-0.5 pr-1">{row.entrant.name}</td>
+                        <td className="py-0.5 pr-1 text-right tabular-nums">
+                          {score.games === 0 ? "–" : score.ringers}
+                        </td>
+                        <td className="py-0.5 pr-1 text-right tabular-nums">
+                          {score.games === 0 ? "–" : score.shoes}
+                        </td>
+                        <td className="py-0.5 text-right tabular-nums">
+                          {score.pct === null ? "–" : score.pct.toFixed(2)}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
           {/* Each player's games, as HSMaster prints them: a block per
               player, two across, with a totals line under the games. The
               tournament sheet keeps to the standings for every class. */}
@@ -653,6 +749,26 @@ function ClassResults({
                               {row.ringerPct.toFixed(2)}
                             </td>
                           </tr>
+                          {/* The team's figures above, then each partner's own. */}
+                          {partnerScores(klass, row.entrant).map((score) => (
+                            <tr key={score.playerId}>
+                              <td className="truncate pl-4 pr-1">
+                                {score.label} {score.name}
+                              </td>
+                              <td />
+                              <td className="pr-1 text-right tabular-nums">
+                                {score.games === 0 ? "–" : score.ringers}
+                              </td>
+                              <td className="pr-1 text-right tabular-nums">
+                                {score.games === 0 ? "–" : score.shoes}
+                              </td>
+                              <td className="text-right tabular-nums">
+                                {score.pct === null
+                                  ? "–"
+                                  : score.pct.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     )}
