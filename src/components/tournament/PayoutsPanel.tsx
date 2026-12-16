@@ -55,6 +55,9 @@ function PayoutCard({
     collected,
     userFees,
     pot,
+    expenseShare,
+    sponsorShare,
+    classPrize,
     poolIn,
     poolShare,
     prizePool,
@@ -128,8 +131,31 @@ function PayoutCard({
             </div>
           </dl>
 
-          {(poolIn > 0 || poolShare > 0) && (
+          {(expenseShare > 0 ||
+            sponsorShare > 0 ||
+            poolIn > 0 ||
+            poolShare > 0) && (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 border-b border-border/70 py-2 text-[13px]">
+              {expenseShare > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Expenses share</dt>
+                  <dd className="tabular-nums">−{money(expenseShare)}</dd>
+                </div>
+              )}
+              {sponsorShare > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Sponsor share</dt>
+                  <dd className="tabular-nums">+{money(sponsorShare)}</dd>
+                </div>
+              )}
+              {(expenseShare > 0 || sponsorShare > 0) && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Class prize money</dt>
+                  <dd className="font-medium tabular-nums">
+                    {money(classPrize)}
+                  </dd>
+                </div>
+              )}
               {poolIn > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted-foreground">To overage pool</dt>
@@ -267,11 +293,13 @@ export function PayoutsPanel({
         <p className="mt-1 text-[13px] text-muted-foreground">
           Set the entry fees first. Each class pays out its own entry fees: a
           class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and a
-          class with fewer pays 2 places. Payouts are rounded to the nearest $5
-          or $10; 3rd place gets the entry fee back. The overage from every
-          class is one pool: it goes to the classes that have a junior in it,
-          to bring their juniors up to the adult fee, then the rest goes to the
-          club.
+          class with fewer pays 2 places. Expenses for the whole tournament
+          come out of the entry money first, and sponsor money is added; both
+          are divided across the classes by their entry money. Payouts are
+          rounded to the nearest $5 or $10; 3rd place gets the entry fee back.
+          The overage from every class is one pool: it goes to the classes that
+          have a junior in it, to bring their juniors up to the adult fee, then
+          the rest goes to the club.
         </p>
       </div>
 
@@ -353,6 +381,48 @@ export function PayoutsPanel({
         </div>
 
         <h3 className="mt-6 text-sm font-medium tracking-tight">
+          Whole tournament
+        </h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-sponsor">Sponsor money ($)</Label>
+            <Input
+              id="payout-sponsor"
+              type="number"
+              min={0}
+              step={1}
+              value={settings.sponsor}
+              onChange={(event) =>
+                save({ sponsor: cleanNumber(event.target.value) })
+              }
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Given to the whole tournament. Added to the prize pool and
+              divided across the classes by their entry money.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-expenses">Expenses ($)</Label>
+            <Input
+              id="payout-expenses"
+              type="number"
+              min={0}
+              step={1}
+              value={settings.expenses}
+              onChange={(event) =>
+                save({ expenses: cleanNumber(event.target.value) })
+              }
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Comes out of the entry money for the whole tournament before the
+              prize pool is divided across the classes. Each class carries a
+              share by its entry money.
+            </p>
+          </div>
+        </div>
+
+        <h3 className="mt-6 text-sm font-medium tracking-tight">
           Payout split
         </h3>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -425,11 +495,71 @@ export function PayoutsPanel({
           </div>
         )}
 
-        <p className="text-[12px] text-muted-foreground">
-          All classes: {money(totals.collected)} in entry fees ·{" "}
-          {money(totals.userFees)} user fees · {money(totals.pot)} payout pot ·{" "}
-          {money(totals.paidOut)} paid out · {money(totals.toClub)} to club.
-        </p>
+        <section className="border border-border/70 bg-card p-4">
+          <h3 className="text-sm font-medium tracking-tight">
+            Tournament money
+          </h3>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            Sponsor money is added to the whole tournament. Expenses come out
+            of the entry money before the prize pool is divided across the
+            classes. Both are divided by the entry money each class makes.
+          </p>
+
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Entry fees
+              </dt>
+              <dd className="tabular-nums">{money(totals.collected)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                User fees
+              </dt>
+              <dd className="tabular-nums">{money(totals.userFees)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Entry money
+              </dt>
+              <dd className="tabular-nums">{money(totals.pot)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Sponsor
+              </dt>
+              <dd className="tabular-nums">
+                {totals.sponsor > 0 ? "+" : ""}
+                {money(totals.sponsor)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Expenses
+              </dt>
+              <dd className="tabular-nums">
+                {totals.expensesTaken > 0 ? "−" : ""}
+                {money(totals.expensesTaken)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Prize pool
+              </dt>
+              <dd className="font-medium tabular-nums">
+                {money(totals.prizeMoney)}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
+            {totals.expenses > totals.expensesTaken
+              ? `Expenses are ${money(totals.expenses)}, more than the entry money. Only ${money(totals.expensesTaken)} comes out of the entry money.`
+              : totals.sponsor === 0 && totals.expenses === 0
+                ? "No sponsor money or expenses entered; the prize pool is the entry money."
+                : `Prize pool: ${money(totals.pot)} entry money + ${money(totals.sponsor)} sponsor − ${money(totals.expensesTaken)} expenses.`}
+          </p>
+        </section>
 
         <section className="border border-border/70 bg-card p-4">
           <h3 className="text-sm font-medium tracking-tight">

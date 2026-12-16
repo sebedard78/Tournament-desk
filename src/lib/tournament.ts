@@ -185,6 +185,10 @@ export type PayoutSettings = {
   juniorFee: number;
   /** Taken from each person's entry fee before payouts, dollars per entry. */
   userFee: number;
+  /** Money from a sponsor for the whole tournament, dollars. */
+  sponsor: number;
+  /** Expenses for the whole tournament, taken from entry money, dollars. */
+  expenses: number;
   /** Round each place's payout to this many dollars. 0 keeps the cents. */
   roundTo: PayoutRound;
   /**

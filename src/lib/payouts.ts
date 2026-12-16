@@ -6,6 +6,11 @@
  * person's entry fee. A class with 6 or more entries pays 3 places; a class
  * with fewer than 6 pays 2 places (one entry pays 1 place).
  *
+ * Expenses for the whole tournament come out of the entry money first, and
+ * sponsor money for the whole tournament is added. Both are divided across
+ * the classes by the entry money each class makes, so the whole prize pool
+ * is split before any class pays its places.
+ *
  * Each payout is rounded to the nearest $5 or $10. When 3 places pay, 3rd
  * place gets the entry fee back instead of a percent, and the rounded amount
  * never passes the pot. Anything left after the places are paid is the
@@ -28,6 +33,8 @@ export const DEFAULT_PAYOUT_SETTINGS: PayoutSettings = {
   entryFee: 0,
   juniorFee: 0,
   userFee: 0,
+  sponsor: 0,
+  expenses: 0,
   roundTo: 5,
   threePlaces: [50, 30],
   twoPlaces: [60, 40],
@@ -60,6 +67,8 @@ export function payoutSettings(tournament: Tournament): PayoutSettings {
     entryFee: moneyNumber(saved?.entryFee, DEFAULT_PAYOUT_SETTINGS.entryFee),
     juniorFee: moneyNumber(saved?.juniorFee, DEFAULT_PAYOUT_SETTINGS.juniorFee),
     userFee: moneyNumber(saved?.userFee, DEFAULT_PAYOUT_SETTINGS.userFee),
+    sponsor: moneyNumber(saved?.sponsor, DEFAULT_PAYOUT_SETTINGS.sponsor),
+    expenses: moneyNumber(saved?.expenses, DEFAULT_PAYOUT_SETTINGS.expenses),
     roundTo: roundNumber(saved?.roundTo, DEFAULT_PAYOUT_SETTINGS.roundTo),
     threePlaces: [
       pctNumber(three[0], DEFAULT_PAYOUT_SETTINGS.threePlaces[0]),
@@ -119,9 +128,15 @@ export type ClassPayout = {
   collected: number;
   /** User fees taken out of the entry fees. */
   userFees: number;
-  /** Money the class plays for before the overage pool. */
+  /** Money the class makes before tournament expenses and sponsor. */
   pot: number;
-  /** Dollars the rounded places pay from the class's own pot. */
+  /** Share of the tournament expenses taken from this class. */
+  expenseShare: number;
+  /** Share of the tournament sponsor money added to this class. */
+  sponsorShare: number;
+  /** Money the class plays for after expenses and sponsor, before rounding. */
+  classPrize: number;
+  /** Dollars the rounded places pay from the class's own money. */
   basePaidOut: number;
   /** Rounding overage this class puts into the tournament pool. */
   poolIn: number;
@@ -142,6 +157,14 @@ export type PayoutTotals = {
   collected: number;
   userFees: number;
   pot: number;
+  /** Sponsor money entered for the whole tournament. */
+  sponsor: number;
+  /** Expenses entered for the whole tournament. */
+  expenses: number;
+  /** Expenses that come out of entry money; never more than the pot. */
+  expensesTaken: number;
+  /** Entry money after expenses plus sponsor money. */
+  prizeMoney: number;
   basePaidOut: number;
   paidOut: number;
   /** Overage from every class, as one pool for the whole tournament. */
@@ -168,6 +191,31 @@ function roundCents(value: number): number {
 export function roundPayout(amount: number, step: number): number {
   if (!(step > 0)) return roundCents(amount);
   return Math.round(amount / step) * step;
+}
+
+/**
+ * Split a dollar amount across classes by their share of the entry money.
+ * The shares add up to the amount, to the cent.
+ */
+function shareByPot(amount: number, pots: number[]): number[] {
+  const totalCents = Math.round(Math.max(0, amount) * 100);
+  const potCents = pots.map((pot) => Math.round(Math.max(0, pot) * 100));
+  const potSum = potCents.reduce((sum, cents) => sum + cents, 0);
+  if (totalCents <= 0 || potSum <= 0) return pots.map(() => 0);
+  let left = totalCents;
+  const parts = potCents.map((cents, index) => {
+    const exact = (totalCents * cents) / potSum;
+    const floor = Math.floor(exact);
+    left -= floor;
+    return { index, cents: floor, frac: exact - floor };
+  });
+  parts.sort((a, b) => b.frac - a.frac);
+  for (let step = 0; step < left; step += 1) {
+    parts[step % parts.length].cents += 1;
+  }
+  const out = pots.map(() => 0);
+  for (const part of parts) out[part.index] = part.cents / 100;
+  return out;
 }
 
 /** Rounded places for one class pot. */
@@ -235,10 +283,10 @@ function payPlaces(
     }
   }
 
-  const places: PayoutPlace[] = amounts.map((amount, index) => ({
+  const places: PayoutPlace[] = amounts.map((_amount, index) => ({
     place: index + 1,
     pct: Math.max(0, pcts[index]),
-    amount: roundCents(amount),
+    amount: roundCents(allAmounts[index]),
   }));
   if (placeCount === 3) {
     places.push({
@@ -255,7 +303,11 @@ function payPlaces(
   return { places, paidOut };
 }
 
-/** One class's payout: its own entries, its own pot, its own places. */
+/**
+ * One class's own payout from its own entries: its pot, its rounded places,
+ * and its rounding overage. The tournament expenses and sponsor are added by
+ * `payoutTournament`.
+ */
 export function classPayout(
   klass: TournamentClass,
   settings: PayoutSettings,
@@ -307,6 +359,9 @@ export function classPayout(
     collected,
     userFees: roundCents(collected - pot),
     pot,
+    expenseShare: 0,
+    sponsorShare: 0,
+    classPrize: pot,
     basePaidOut: base.paidOut,
     poolIn: overage,
     poolShare: 0,
@@ -319,18 +374,68 @@ export function classPayout(
 }
 
 /**
- * Whole-tournament payouts. The overage from every class is one pool. It goes
- * to the classes that have a junior in it, up to the junior fee difference
- * (adult fee minus junior fee for each junior in those classes). Shares are
- * equal per junior, and each class pays its rounded places again from its
- * share. The rest, and any share that rounding leaves unspent, goes to the
- * club.
+ * Whole-tournament payouts.
+ *
+ * Tournament expenses come out of the entry money first, then sponsor money
+ * is added. Both are divided across the classes by the entry money each class
+ * makes, so every class plays for its share of the whole prize pool.
+ *
+ * The overage from every class is one pool. It goes to the classes that have
+ * a junior in it, up to the junior fee difference (adult fee minus junior fee
+ * for each junior in those classes). Shares are equal per junior, and each
+ * class pays its rounded places again from its share. The rest, and any share
+ * that rounding leaves unspent, goes to the club.
  */
 export function payoutTournament(
   classes: TournamentClass[],
   settings: PayoutSettings,
 ): { results: ClassPayout[]; totals: PayoutTotals } {
-  const baseResults = classes.map((klass) => classPayout(klass, settings));
+  const own = classes.map((klass) => classPayout(klass, settings));
+
+  // Tournament money: expenses come out of entry money, then sponsor is added.
+  const potCents = own.reduce(
+    (sum, result) => sum + Math.round(result.pot * 100),
+    0,
+  );
+  const pot = potCents / 100;
+  const sponsor = roundCents(Math.max(0, settings.sponsor));
+  const expenses = roundCents(Math.max(0, settings.expenses));
+  const expensesTaken = roundCents(Math.min(expenses, pot));
+  const prizeMoney = roundCents(pot - expensesTaken + sponsor);
+
+  const expenseShares = shareByPot(
+    expensesTaken,
+    own.map((result) => result.pot),
+  );
+  const sponsorShares = shareByPot(
+    sponsor,
+    own.map((result) => result.pot),
+  );
+
+  const baseResults = own.map((result, index): ClassPayout => {
+    const expenseShare = expenseShares[index];
+    const sponsorShare = sponsorShares[index];
+    const classPrize = roundCents(result.pot - expenseShare + sponsorShare);
+    const base = payPlaces(
+      result.klass,
+      result.people,
+      result.juniors,
+      classPrize,
+      settings,
+    );
+    return {
+      ...result,
+      expenseShare,
+      sponsorShare,
+      classPrize,
+      basePaidOut: base.paidOut,
+      poolIn: Math.max(0, roundCents(classPrize - base.paidOut)),
+      prizePool: base.paidOut,
+      paidOut: base.paidOut,
+      places: base.places,
+      overage: 0,
+    };
+  });
 
   const poolCents = Math.round(
     baseResults.reduce((sum, result) => sum + result.poolIn, 0) * 100,
@@ -401,7 +506,6 @@ export function payoutTournament(
     (sum, result) => ({
       collected: sum.collected + result.collected,
       userFees: sum.userFees + result.userFees,
-      pot: sum.pot + result.pot,
       basePaidOut: sum.basePaidOut + result.basePaidOut,
       paidOut: sum.paidOut + result.paidOut,
       adults: sum.adults + result.adults,
@@ -411,7 +515,6 @@ export function payoutTournament(
     {
       collected: 0,
       userFees: 0,
-      pot: 0,
       basePaidOut: 0,
       paidOut: 0,
       adults: 0,
@@ -420,22 +523,25 @@ export function payoutTournament(
     },
   );
 
-  const pot = roundCents(sums.pot);
   const paidOut = roundCents(sums.paidOut);
   const totals: PayoutTotals = {
     collected: roundCents(sums.collected),
     userFees: roundCents(sums.userFees),
     pot,
+    sponsor,
+    expenses,
+    expensesTaken,
+    prizeMoney,
     basePaidOut: roundCents(sums.basePaidOut),
     paidOut,
-    overage: Math.max(0, roundCents(pot - sums.basePaidOut)),
+    overage: Math.max(0, roundCents(prizeMoney - sums.basePaidOut)),
     adults: sums.adults,
     juniors: sums.juniors,
     juniorClasses: baseResults.filter((result) => result.juniors > 0).length,
     juniorDifference: roundCents(totalNeedCents / 100),
     toJuniors: roundCents(sums.poolShare),
     extraPaid: Math.max(0, roundCents(paidOut - sums.basePaidOut)),
-    toClub: Math.max(0, roundCents(pot - paidOut)),
+    toClub: Math.max(0, roundCents(prizeMoney - paidOut)),
   };
 
   return { results, totals };
