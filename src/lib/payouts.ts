@@ -5,9 +5,15 @@
  * class make that class's payout pot, after the user fee is taken from each
  * person's entry fee. A class with 6 or more entries pays 3 places; a class
  * with fewer than 6 pays 2 places (one entry pays 1 place).
+ *
+ * Each payout is rounded to the nearest $5 or $10. When 3 places pay, 3rd
+ * place gets the entry fee back instead of a percent, and the rounded amount
+ * never passes the pot. Anything left after the places are paid is the
+ * overage: it pays the junior fee difference first, then goes to the club.
  */
 import {
   isDoubles,
+  type PayoutRound,
   type PayoutSettings,
   type Tournament,
   type TournamentClass,
@@ -20,7 +26,8 @@ export const DEFAULT_PAYOUT_SETTINGS: PayoutSettings = {
   entryFee: 0,
   juniorFee: 0,
   userFee: 0,
-  threePlaces: [50, 30, 20],
+  roundTo: 5,
+  threePlaces: [50, 30],
   twoPlaces: [60, 40],
 };
 
@@ -36,6 +43,12 @@ function pctNumber(value: unknown, fallback: number): number {
   return number;
 }
 
+function roundNumber(value: unknown, fallback: PayoutRound): PayoutRound {
+  const number = Number(value);
+  if (number === 0 || number === 5 || number === 10) return number;
+  return fallback;
+}
+
 /** The payout settings a tournament has, with the defaults filled in. */
 export function payoutSettings(tournament: Tournament): PayoutSettings {
   const saved = tournament.payout;
@@ -45,10 +58,10 @@ export function payoutSettings(tournament: Tournament): PayoutSettings {
     entryFee: moneyNumber(saved?.entryFee, DEFAULT_PAYOUT_SETTINGS.entryFee),
     juniorFee: moneyNumber(saved?.juniorFee, DEFAULT_PAYOUT_SETTINGS.juniorFee),
     userFee: moneyNumber(saved?.userFee, DEFAULT_PAYOUT_SETTINGS.userFee),
+    roundTo: roundNumber(saved?.roundTo, DEFAULT_PAYOUT_SETTINGS.roundTo),
     threePlaces: [
       pctNumber(three[0], DEFAULT_PAYOUT_SETTINGS.threePlaces[0]),
       pctNumber(three[1], DEFAULT_PAYOUT_SETTINGS.threePlaces[1]),
-      pctNumber(three[2], DEFAULT_PAYOUT_SETTINGS.threePlaces[2]),
     ],
     twoPlaces: [
       pctNumber(two[0], DEFAULT_PAYOUT_SETTINGS.twoPlaces[0]),
@@ -82,10 +95,12 @@ function personIsJunior(
 export type PayoutPlace = {
   /** 1, 2 or 3. */
   place: number;
-  /** Percent of the class pot this place takes. */
-  pct: number;
-  /** Dollars paid to this place. */
+  /** Percent of the class pot this place takes; null when it gets the entry fee back. */
+  pct: number | null;
+  /** Dollars paid to this place after rounding. */
   amount: number;
+  /** True when this place is paid the entry fee back instead of a percent. */
+  entryBack?: boolean;
 };
 
 export type ClassPayout = {
@@ -102,13 +117,29 @@ export type ClassPayout = {
   collected: number;
   /** User fees taken out of the entry fees. */
   userFees: number;
-  /** Money paid out to the places. */
+  /** Money the class plays for. */
   pot: number;
+  /** Dollars paid out to the places after rounding. */
+  paidOut: number;
   places: PayoutPlace[];
+  /** Money left in the pot after the rounded places are paid. */
+  overage: number;
+  /** Junior fee difference: adult fee minus junior fee for each junior. */
+  juniorDifference: number;
+  /** Part of the overage that pays the junior fee difference first. */
+  juniorShare: number;
+  /** Rest of the overage, which goes to the club. */
+  toClub: number;
 };
 
 function roundCents(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/** Round dollars to the nearest $5 or $10; 0 keeps cents. */
+export function roundPayout(amount: number, step: number): number {
+  if (!(step > 0)) return roundCents(amount);
+  return Math.round(amount / step) * step;
 }
 
 /** One class's payout: its own entries, its own pot, its own places. */
@@ -153,6 +184,10 @@ export function classPayout(
   const entries = klass.entrants.length;
   const placeCount =
     entries === 0 ? 0 : entries >= PLACES_FROM_ENTRIES ? 3 : Math.min(2, entries);
+  const step = settings.roundTo;
+
+  // Percent shares for the places that take part of the pot. With 3 places,
+  // 3rd place gets the entry fee back instead of a share.
   const pcts: number[] =
     placeCount === 3
       ? settings.threePlaces
@@ -161,22 +196,69 @@ export function classPayout(
         : placeCount === 1
           ? [100]
           : [];
+  const amounts = pcts.map((pct) =>
+    Math.max(0, roundPayout((pot * Math.max(0, pct)) / 100, step)),
+  );
 
-  const places: PayoutPlace[] = [];
-  let left = pot;
-  pcts.forEach((pct, index) => {
-    const last = index === pcts.length - 1;
-    const share = (pot * Math.max(0, pct)) / 100;
-    const amount = last
-      ? Math.max(0, left)
-      : Math.min(Math.max(0, left), roundCents(share));
-    left -= amount;
+  let entryBack = 0;
+  if (placeCount === 3) {
+    // "Their money back": the entry fee. A doubles team is two people, so both
+    // fees come back. A class of juniors gets the junior fee back.
+    const peoplePerEntry = doubles ? 2 : 1;
+    const perPerson =
+      flags.length > 0 && juniors === flags.length
+        ? settings.juniorFee
+        : settings.entryFee;
+    entryBack = Math.max(0, roundPayout(perPerson * peoplePerEntry, step));
+  }
+
+  // Rounded payouts never pass the pot: trim the percent places from the last
+  // one back, a whole step at a time, then the entry fee back if needed.
+  const allAmounts = placeCount === 3 ? [...amounts, entryBack] : amounts;
+  const total = roundCents(
+    allAmounts.reduce((sum, amount) => sum + amount, 0),
+  );
+  if (total > pot) {
+    let excess = roundCents(total - pot);
+    const unit = step > 0 ? step : 0.01;
+    const order: number[] = [];
+    for (let index = amounts.length - 1; index >= 0; index -= 1) {
+      order.push(index);
+    }
+    if (placeCount === 3) order.push(allAmounts.length - 1);
+    for (const index of order) {
+      if (excess <= 0) break;
+      const trim = Math.min(
+        allAmounts[index],
+        Math.ceil(excess / unit - 1e-9) * unit,
+      );
+      allAmounts[index] = roundCents(allAmounts[index] - trim);
+      excess = roundCents(excess - trim);
+    }
+  }
+
+  const places: PayoutPlace[] = amounts.map((amount, index) => ({
+    place: index + 1,
+    pct: Math.max(0, pcts[index]),
+    amount: roundCents(amount),
+  }));
+  if (placeCount === 3) {
     places.push({
-      place: index + 1,
-      pct: Math.max(0, pct),
-      amount: roundCents(amount),
+      place: 3,
+      pct: null,
+      amount: roundCents(allAmounts[allAmounts.length - 1]),
+      entryBack: true,
     });
-  });
+  }
+
+  const paidOut = roundCents(
+    places.reduce((sum, place) => sum + place.amount, 0),
+  );
+  const overage = Math.max(0, roundCents(pot - paidOut));
+  const juniorPerPerson = Math.max(0, settings.entryFee - settings.juniorFee);
+  const juniorDifference = roundCents(juniors * juniorPerPerson);
+  const juniorShare = roundCents(Math.min(overage, juniorDifference));
+  const toClub = roundCents(overage - juniorShare);
 
   return {
     klass,
@@ -187,7 +269,12 @@ export function classPayout(
     collected,
     userFees: roundCents(collected - pot),
     pot,
+    paidOut,
     places,
+    overage,
+    juniorDifference,
+    juniorShare,
+    toClub,
   };
 }
 

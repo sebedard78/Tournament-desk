@@ -174,6 +174,9 @@ export type TournamentClass = {
   games: Game[];
 };
 
+/** Payout rounding: to the nearest $10, nearest $5, or no rounding. */
+export type PayoutRound = 0 | 5 | 10;
+
 /** The payout calculator's settings, kept with the tournament. */
 export type PayoutSettings = {
   /** Adult entry fee, dollars per person. */
@@ -182,8 +185,13 @@ export type PayoutSettings = {
   juniorFee: number;
   /** Taken from each person's entry fee before payouts, dollars per entry. */
   userFee: number;
-  /** Percent of the class pot for 1st, 2nd and 3rd when 3 places pay. */
-  threePlaces: [number, number, number];
+  /** Round each place's payout to this many dollars. 0 keeps the cents. */
+  roundTo: PayoutRound;
+  /**
+   * Percent of the class pot for 1st and 2nd when 3 places pay. 3rd place
+   * gets the entry fee back instead of a percent.
+   */
+  threePlaces: [number, number];
   /** Percent of the class pot for 1st and 2nd when 2 places pay. */
   twoPlaces: [number, number];
 };

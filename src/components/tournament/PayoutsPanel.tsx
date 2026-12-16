@@ -1,6 +1,13 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   PLACES_FROM_ENTRIES,
   classPayout,
   money,
@@ -9,6 +16,7 @@ import {
 } from "@/lib/payouts";
 import {
   isDoubles,
+  type PayoutRound,
   type PayoutSettings,
   type Tournament,
 } from "@/lib/tournament";
@@ -24,6 +32,11 @@ function cleanNumber(text: string): number {
 
 function pctSum(list: number[]): number {
   return list.reduce((sum, pct) => sum + pct, 0);
+}
+
+function roundFromText(text: string): PayoutRound {
+  const number = Number(text);
+  return number === 10 ? 10 : number === 5 ? 5 : 0;
 }
 
 function PayoutCard({
@@ -42,7 +55,12 @@ function PayoutCard({
     collected,
     userFees,
     pot,
+    paidOut,
     places,
+    overage,
+    juniorDifference,
+    juniorShare,
+    toClub,
   } = result;
   const doubles = isDoubles(klass);
   const noun = doubles
@@ -119,7 +137,7 @@ function PayoutCard({
                 <span>
                   {PLACE_LABELS[place.place - 1] ?? `${place.place}th`} place{" "}
                   <span className="text-[11px] text-muted-foreground">
-                    ({place.pct}%)
+                    {place.entryBack ? "(entry fee back)" : `(${place.pct}%)`}
                   </span>
                 </span>
                 <span className="font-medium tabular-nums">
@@ -129,12 +147,44 @@ function PayoutCard({
             ))}
           </ul>
 
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border/70 pt-2 text-[13px]">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted-foreground">Paid out</dt>
+              <dd className="tabular-nums">{money(paidOut)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted-foreground">Overage</dt>
+              <dd className="tabular-nums">{money(overage)}</dd>
+            </div>
+            {juniors > 0 && (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-muted-foreground">To juniors</dt>
+                <dd className="tabular-nums">{money(juniorShare)}</dd>
+              </div>
+            )}
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted-foreground">To club</dt>
+              <dd className="tabular-nums">{money(toClub)}</dd>
+            </div>
+          </dl>
+
+          {juniors > 0 && (
+            <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+              Junior fee difference: {money(juniorDifference)} ({juniors} junior
+              {juniors === 1 ? "" : "s"} at the adult fee minus the junior
+              fee). The overage pays this first, then the rest goes to the club.
+            </p>
+          )}
+
           <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
             {entries >= PLACES_FROM_ENTRIES
-              ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places.`
+              ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places; 3rd gets the entry fee back.`
               : entries === 1
                 ? "One entry pays 1 place."
                 : `Under ${PLACES_FROM_ENTRIES} entries pay 2 places.`}
+            {settings.roundTo > 0
+              ? ` Payouts rounded to the nearest $${settings.roundTo}.`
+              : " No rounding."}
           </p>
         </>
       )}
@@ -145,8 +195,9 @@ function PayoutCard({
 /**
  * The payout calculator.
  *
- * Setup asks for the entry fees and the payout split; below it every class
- * shows the money its own entries make and what each place is paid.
+ * Setup asks for the entry fees, the rounding and the payout split; below it
+ * every class shows the money its own entries make and what each place is
+ * paid, with any overage split between the junior fee difference and the club.
  */
 export function PayoutsPanel({
   tournament,
@@ -167,11 +218,22 @@ export function PayoutsPanel({
       collected: sum.collected + result.collected,
       userFees: sum.userFees + result.userFees,
       pot: sum.pot + result.pot,
+      paidOut: sum.paidOut + result.paidOut,
+      overage: sum.overage + result.overage,
+      juniorShare: sum.juniorShare + result.juniorShare,
+      toClub: sum.toClub + result.toClub,
     }),
-    { collected: 0, userFees: 0, pot: 0 },
+    {
+      collected: 0,
+      userFees: 0,
+      pot: 0,
+      paidOut: 0,
+      overage: 0,
+      juniorShare: 0,
+      toClub: 0,
+    },
   );
 
-  const threeSum = pctSum(settings.threePlaces);
   const twoSum = pctSum(settings.twoPlaces);
 
   const splitInput = (
@@ -195,7 +257,7 @@ export function PayoutsPanel({
             );
             save(
               which === "threePlaces"
-                ? { threePlaces: [next[0], next[1], next[2]] }
+                ? { threePlaces: [next[0], next[1]] }
                 : { twoPlaces: [next[0], next[1]] },
             );
           }}
@@ -218,14 +280,16 @@ export function PayoutsPanel({
         <p className="mt-1 text-[13px] text-muted-foreground">
           Set the entry fees first. Each class pays out its own entry fees: a
           class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and a
-          class with fewer pays 2 places.
+          class with fewer pays 2 places. Payouts are rounded to the nearest $5
+          or $10; 3rd place gets the entry fee back, and any overage pays the
+          junior fee difference first, then goes to the club.
         </p>
       </div>
 
       <section className="border border-border/70 bg-card p-4">
         <h3 className="text-sm font-medium tracking-tight">Setup</h3>
 
-        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
             <Label htmlFor="payout-entry">Entry fee ($)</Label>
             <Input
@@ -277,6 +341,26 @@ export function PayoutsPanel({
               0 when there is none.
             </p>
           </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-round">Round payouts</Label>
+            <Select
+              value={String(settings.roundTo)}
+              onValueChange={(value) => save({ roundTo: roundFromText(value) })}
+            >
+              <SelectTrigger id="payout-round">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">Nearest $10</SelectItem>
+                <SelectItem value="5">Nearest $5</SelectItem>
+                <SelectItem value="0">No rounding</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Each place is rounded down if the total would pass the pot.
+            </p>
+          </div>
         </div>
 
         <h3 className="mt-6 text-sm font-medium tracking-tight">
@@ -285,19 +369,14 @@ export function PayoutsPanel({
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>3 places: {PLACES_FROM_ENTRIES} or more entries</Label>
-            <div className="grid grid-cols-3 gap-2">
-              {PLACE_LABELS.map((label, index) =>
+            <div className="grid grid-cols-2 gap-2">
+              {PLACE_LABELS.slice(0, 2).map((label, index) =>
                 splitInput("threePlaces", index, label),
               )}
             </div>
-            <p
-              className={cn(
-                "text-[11px] leading-4",
-                threeSum === 100 ? "text-muted-foreground" : "text-warm",
-              )}
-            >
-              Adds up to {threeSum}%
-              {threeSum === 100 ? "." : ". Set it to 100%."}
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Percent of the class pot for 1st and 2nd. 3rd place gets the
+              entry fee back; a doubles team gets both fees back.
             </p>
           </div>
 
@@ -324,7 +403,9 @@ export function PayoutsPanel({
 
         <p className="mt-4 text-[11px] leading-4 text-muted-foreground">
           In doubles, each partner pays an entry fee and a team is one entry
-          for the place count.
+          for the place count. Anything left after rounding pays the junior
+          fee difference for the juniors in the class first; the rest goes to
+          the club.
         </p>
       </section>
 
@@ -358,7 +439,10 @@ export function PayoutsPanel({
 
         <p className="text-[12px] text-muted-foreground">
           All classes: {money(totals.collected)} in entry fees ·{" "}
-          {money(totals.userFees)} user fees · {money(totals.pot)} paid out.
+          {money(totals.userFees)} user fees · {money(totals.pot)} payout pot ·{" "}
+          {money(totals.paidOut)} paid out · {money(totals.overage)} overage ·{" "}
+          {money(totals.juniorShare)} to junior fee difference ·{" "}
+          {money(totals.toClub)} to club.
         </p>
       </section>
     </div>
