@@ -9,8 +9,9 @@
  * Each payout is rounded to the nearest $5 or $10. When 3 places pay, 3rd
  * place gets the entry fee back instead of a percent, and the rounded amount
  * never passes the pot. Anything left after the places are paid is the
- * overage. The overage from every class is one pool: it goes to the juniors
- * first, to bring them up to the adult fee, then the rest goes to the club.
+ * overage. The overage from every class is one pool: it goes to the classes
+ * that have a junior in it, to bring their juniors up to the adult fee. What
+ * is left goes to the club.
  */
 import {
   isDoubles,
@@ -118,29 +119,44 @@ export type ClassPayout = {
   collected: number;
   /** User fees taken out of the entry fees. */
   userFees: number;
-  /** Money the class plays for. */
+  /** Money the class plays for before the overage pool. */
   pot: number;
-  /** Dollars paid out to the places after rounding. */
+  /** Dollars the rounded places pay from the class's own pot. */
+  basePaidOut: number;
+  /** Rounding overage this class puts into the tournament pool. */
+  poolIn: number;
+  /** Share of the tournament overage this class gets; classes with juniors only. */
+  poolShare: number;
+  /** Money this class plays for after its overage share. */
+  prizePool: number;
+  /** Final dollars paid out to the places after rounding. */
   paidOut: number;
   places: PayoutPlace[];
-  /** Money left in the pot after the rounded places are paid. */
+  /** Money left after the final rounded payouts; goes to the club. */
   overage: number;
+  /** Adult fee minus junior fee, for each junior in this class. */
+  need: number;
 };
 
 export type PayoutTotals = {
   collected: number;
   userFees: number;
   pot: number;
+  basePaidOut: number;
   paidOut: number;
   /** Overage from every class, as one pool for the whole tournament. */
   overage: number;
   adults: number;
   juniors: number;
-  /** Adult fee minus junior fee, for each junior in the tournament. */
+  /** Classes with at least one junior. */
+  juniorClasses: number;
+  /** Adult fee minus junior fee, for every junior in those classes. */
   juniorDifference: number;
-  /** Overage that goes to the juniors first, up to the junior fee difference. */
-  juniorShare: number;
-  /** Overage left after the juniors, which goes to the club. */
+  /** Overage given to the classes with juniors. */
+  toJuniors: number;
+  /** Part of that share that raised the rounded payouts. */
+  extraPaid: number;
+  /** Overage for the club: not given out, or not used because of rounding. */
   toClub: number;
 };
 
@@ -154,45 +170,15 @@ export function roundPayout(amount: number, step: number): number {
   return Math.round(amount / step) * step;
 }
 
-/** One class's payout: its own entries, its own pot, its own places. */
-export function classPayout(
+/** Rounded places for one class pot. */
+function payPlaces(
   klass: TournamentClass,
+  flagsCount: number,
+  juniors: number,
+  pot: number,
   settings: PayoutSettings,
-): ClassPayout {
+): { places: PayoutPlace[]; paidOut: number } {
   const doubles = isDoubles(klass);
-  const classJunior = JUNIOR_CLASS_CODES.has(
-    (klass.division ?? "").trim().toUpperCase(),
-  );
-  const flags: boolean[] = [];
-
-  for (const entrant of klass.entrants) {
-    const partners = entrant.partners ?? [];
-    if (doubles && partners.length > 0) {
-      for (const partner of partners) {
-        flags.push(
-          personIsJunior(
-            partner.division?.trim() || entrant.division,
-            classJunior,
-          ),
-        );
-      }
-    } else {
-      flags.push(personIsJunior(entrant.division, classJunior));
-    }
-  }
-
-  const adults = flags.filter((junior) => !junior).length;
-  const juniors = flags.length - adults;
-  let collectedRaw = 0;
-  let potRaw = 0;
-  for (const junior of flags) {
-    const fee = junior ? settings.juniorFee : settings.entryFee;
-    collectedRaw += fee;
-    potRaw += Math.max(0, fee - settings.userFee);
-  }
-  const collected = roundCents(collectedRaw);
-  const pot = roundCents(Math.max(0, potRaw));
-
   const entries = klass.entrants.length;
   const placeCount =
     entries === 0 ? 0 : entries >= PLACES_FROM_ENTRIES ? 3 : Math.min(2, entries);
@@ -218,7 +204,7 @@ export function classPayout(
     // fees come back. A class of juniors gets the junior fee back.
     const peoplePerEntry = doubles ? 2 : 1;
     const perPerson =
-      flags.length > 0 && juniors === flags.length
+      flagsCount > 0 && juniors === flagsCount
         ? settings.juniorFee
         : settings.entryFee;
     entryBack = Math.max(0, roundPayout(perPerson * peoplePerEntry, step));
@@ -266,70 +252,193 @@ export function classPayout(
   const paidOut = roundCents(
     places.reduce((sum, place) => sum + place.amount, 0),
   );
-  const overage = Math.max(0, roundCents(pot - paidOut));
+  return { places, paidOut };
+}
+
+/** One class's payout: its own entries, its own pot, its own places. */
+export function classPayout(
+  klass: TournamentClass,
+  settings: PayoutSettings,
+): ClassPayout {
+  const doubles = isDoubles(klass);
+  const classJunior = JUNIOR_CLASS_CODES.has(
+    (klass.division ?? "").trim().toUpperCase(),
+  );
+  const flags: boolean[] = [];
+
+  for (const entrant of klass.entrants) {
+    const partners = entrant.partners ?? [];
+    if (doubles && partners.length > 0) {
+      for (const partner of partners) {
+        flags.push(
+          personIsJunior(
+            partner.division?.trim() || entrant.division,
+            classJunior,
+          ),
+        );
+      }
+    } else {
+      flags.push(personIsJunior(entrant.division, classJunior));
+    }
+  }
+
+  const adults = flags.filter((junior) => !junior).length;
+  const juniors = flags.length - adults;
+  let collectedRaw = 0;
+  let potRaw = 0;
+  for (const junior of flags) {
+    const fee = junior ? settings.juniorFee : settings.entryFee;
+    collectedRaw += fee;
+    potRaw += Math.max(0, fee - settings.userFee);
+  }
+  const collected = roundCents(collectedRaw);
+  const pot = roundCents(Math.max(0, potRaw));
+
+  const base = payPlaces(klass, flags.length, juniors, pot, settings);
+  const overage = Math.max(0, roundCents(pot - base.paidOut));
+  const gap = Math.max(0, settings.entryFee - settings.juniorFee);
 
   return {
     klass,
-    entries,
+    entries: klass.entrants.length,
     people: flags.length,
     adults,
     juniors,
     collected,
     userFees: roundCents(collected - pot),
     pot,
-    paidOut,
-    places,
+    basePaidOut: base.paidOut,
+    poolIn: overage,
+    poolShare: 0,
+    prizePool: base.paidOut,
+    paidOut: base.paidOut,
+    places: base.places,
     overage,
+    need: roundCents(juniors * gap),
   };
 }
 
 /**
- * Whole-tournament totals. The overage from every class is one pool: it is
- * used first to bring the juniors up to the adult fee, then the rest goes to
- * the club.
+ * Whole-tournament payouts. The overage from every class is one pool. It goes
+ * to the classes that have a junior in it, up to the junior fee difference
+ * (adult fee minus junior fee for each junior in those classes). Shares are
+ * equal per junior, and each class pays its rounded places again from its
+ * share. The rest, and any share that rounding leaves unspent, goes to the
+ * club.
  */
-export function payoutTotals(
-  results: ClassPayout[],
+export function payoutTournament(
+  classes: TournamentClass[],
   settings: PayoutSettings,
-): PayoutTotals {
+): { results: ClassPayout[]; totals: PayoutTotals } {
+  const baseResults = classes.map((klass) => classPayout(klass, settings));
+
+  const poolCents = Math.round(
+    baseResults.reduce((sum, result) => sum + result.poolIn, 0) * 100,
+  );
+  const gap = Math.max(0, settings.entryFee - settings.juniorFee);
+  const juniorResults = baseResults.filter(
+    (result) => result.juniors > 0 && gap > 0,
+  );
+  const totalJuniors = juniorResults.reduce(
+    (sum, result) => sum + result.juniors,
+    0,
+  );
+  const totalNeedCents = Math.round(
+    juniorResults.reduce((sum, result) => sum + result.juniors * gap, 0) * 100,
+  );
+
+  // Share of the pool for each class with juniors.
+  const shares = new Map<string, number>();
+  if (totalJuniors > 0 && poolCents > 0) {
+    if (poolCents >= totalNeedCents) {
+      for (const result of juniorResults) {
+        shares.set(result.klass.id, roundCents(result.juniors * gap));
+      }
+    } else {
+      // Equal per junior. Work in cents so the shares add up to the pool.
+      let left = poolCents;
+      const parts = juniorResults.map((result) => {
+        const exact = (poolCents * result.juniors) / totalJuniors;
+        const cents = Math.floor(exact);
+        left -= cents;
+        return { id: result.klass.id, cents, frac: exact - cents };
+      });
+      parts.sort((a, b) => b.frac - a.frac);
+      for (let index = 0; index < left; index += 1) {
+        parts[index % parts.length].cents += 1;
+      }
+      for (const part of parts) {
+        shares.set(part.id, part.cents / 100);
+      }
+    }
+  }
+
+  const results = baseResults.map((result): ClassPayout => {
+    const share = roundCents(shares.get(result.klass.id) ?? 0);
+    if (share <= 0) {
+      // Its rounding overage went into the pool; nothing is left in the class.
+      return { ...result, poolShare: 0, prizePool: result.basePaidOut, overage: 0 };
+    }
+    const prizePool = roundCents(result.basePaidOut + share);
+    const paid = payPlaces(
+      result.klass,
+      result.people,
+      result.juniors,
+      prizePool,
+      settings,
+    );
+    return {
+      ...result,
+      poolShare: share,
+      prizePool,
+      places: paid.places,
+      paidOut: paid.paidOut,
+      overage: Math.max(0, roundCents(prizePool - paid.paidOut)),
+    };
+  });
+
   const sums = results.reduce(
     (sum, result) => ({
       collected: sum.collected + result.collected,
       userFees: sum.userFees + result.userFees,
       pot: sum.pot + result.pot,
+      basePaidOut: sum.basePaidOut + result.basePaidOut,
       paidOut: sum.paidOut + result.paidOut,
-      overage: sum.overage + result.overage,
       adults: sum.adults + result.adults,
       juniors: sum.juniors + result.juniors,
+      poolShare: sum.poolShare + result.poolShare,
     }),
     {
       collected: 0,
       userFees: 0,
       pot: 0,
+      basePaidOut: 0,
       paidOut: 0,
-      overage: 0,
       adults: 0,
       juniors: 0,
+      poolShare: 0,
     },
   );
-  const overage = roundCents(sums.overage);
-  const juniorPerPerson = Math.max(0, settings.entryFee - settings.juniorFee);
-  const juniorDifference = roundCents(sums.juniors * juniorPerPerson);
-  const juniorShare = roundCents(Math.min(overage, juniorDifference));
-  const toClub = roundCents(overage - juniorShare);
 
-  return {
+  const pot = roundCents(sums.pot);
+  const paidOut = roundCents(sums.paidOut);
+  const totals: PayoutTotals = {
     collected: roundCents(sums.collected),
     userFees: roundCents(sums.userFees),
-    pot: roundCents(sums.pot),
-    paidOut: roundCents(sums.paidOut),
-    overage,
+    pot,
+    basePaidOut: roundCents(sums.basePaidOut),
+    paidOut,
+    overage: Math.max(0, roundCents(pot - sums.basePaidOut)),
     adults: sums.adults,
     juniors: sums.juniors,
-    juniorDifference,
-    juniorShare,
-    toClub,
+    juniorClasses: baseResults.filter((result) => result.juniors > 0).length,
+    juniorDifference: roundCents(totalNeedCents / 100),
+    toJuniors: roundCents(sums.poolShare),
+    extraPaid: Math.max(0, roundCents(paidOut - sums.basePaidOut)),
+    toClub: Math.max(0, roundCents(pot - paidOut)),
   };
+
+  return { results, totals };
 }
 
 /** Dollars, as the payout sheet writes them: `$12.50`. */
