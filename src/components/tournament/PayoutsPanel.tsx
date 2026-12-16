@@ -12,6 +12,7 @@ import {
   classPayout,
   money,
   payoutSettings,
+  payoutTotals,
   type ClassPayout,
 } from "@/lib/payouts";
 import {
@@ -58,9 +59,6 @@ function PayoutCard({
     paidOut,
     places,
     overage,
-    juniorDifference,
-    juniorShare,
-    toClub,
   } = result;
   const doubles = isDoubles(klass);
   const noun = doubles
@@ -156,25 +154,7 @@ function PayoutCard({
               <dt className="text-muted-foreground">Overage</dt>
               <dd className="tabular-nums">{money(overage)}</dd>
             </div>
-            {juniors > 0 && (
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted-foreground">To juniors</dt>
-                <dd className="tabular-nums">{money(juniorShare)}</dd>
-              </div>
-            )}
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted-foreground">To club</dt>
-              <dd className="tabular-nums">{money(toClub)}</dd>
-            </div>
           </dl>
-
-          {juniors > 0 && (
-            <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-              Junior fee difference: {money(juniorDifference)} ({juniors} junior
-              {juniors === 1 ? "" : "s"} at the adult fee minus the junior
-              fee). The overage pays this first, then the rest goes to the club.
-            </p>
-          )}
 
           <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
             {entries >= PLACES_FROM_ENTRIES
@@ -213,26 +193,7 @@ export function PayoutsPanel({
   const results = tournament.classes.map((klass) =>
     classPayout(klass, settings),
   );
-  const totals = results.reduce(
-    (sum, result) => ({
-      collected: sum.collected + result.collected,
-      userFees: sum.userFees + result.userFees,
-      pot: sum.pot + result.pot,
-      paidOut: sum.paidOut + result.paidOut,
-      overage: sum.overage + result.overage,
-      juniorShare: sum.juniorShare + result.juniorShare,
-      toClub: sum.toClub + result.toClub,
-    }),
-    {
-      collected: 0,
-      userFees: 0,
-      pot: 0,
-      paidOut: 0,
-      overage: 0,
-      juniorShare: 0,
-      toClub: 0,
-    },
-  );
+  const totals = payoutTotals(results, settings);
 
   const twoSum = pctSum(settings.twoPlaces);
 
@@ -281,8 +242,9 @@ export function PayoutsPanel({
           Set the entry fees first. Each class pays out its own entry fees: a
           class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and a
           class with fewer pays 2 places. Payouts are rounded to the nearest $5
-          or $10; 3rd place gets the entry fee back, and any overage pays the
-          junior fee difference first, then goes to the club.
+          or $10; 3rd place gets the entry fee back. The overage from every
+          class is one pool: it goes to the juniors first, to bring them up to
+          the adult fee, then the rest goes to the club.
         </p>
       </div>
 
@@ -403,9 +365,8 @@ export function PayoutsPanel({
 
         <p className="mt-4 text-[11px] leading-4 text-muted-foreground">
           In doubles, each partner pays an entry fee and a team is one entry
-          for the place count. Anything left after rounding pays the junior
-          fee difference for the juniors in the class first; the rest goes to
-          the club.
+          for the place count. Anything left after rounding in any class is
+          added to one tournament overage pool.
         </p>
       </section>
 
@@ -440,10 +401,68 @@ export function PayoutsPanel({
         <p className="text-[12px] text-muted-foreground">
           All classes: {money(totals.collected)} in entry fees ·{" "}
           {money(totals.userFees)} user fees · {money(totals.pot)} payout pot ·{" "}
-          {money(totals.paidOut)} paid out · {money(totals.overage)} overage ·{" "}
-          {money(totals.juniorShare)} to junior fee difference ·{" "}
-          {money(totals.toClub)} to club.
+          {money(totals.paidOut)} paid out · {money(totals.overage)} overage.
         </p>
+
+        <section className="border border-border/70 bg-card p-4">
+          <h3 className="text-sm font-medium tracking-tight">
+            Tournament overage
+          </h3>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            The overage from every class is one pool. It goes to the juniors
+            first, to bring them up to the adult fee or close to it. What is
+            left goes to the club.
+          </p>
+
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] lg:grid-cols-4">
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Overage
+              </dt>
+              <dd className="font-medium tabular-nums">
+                {money(totals.overage)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Junior fee difference
+              </dt>
+              <dd className="tabular-nums">
+                {money(totals.juniorDifference)}
+              </dd>
+              <dd className="text-[11px] text-muted-foreground">
+                {totals.juniors} junior{totals.juniors === 1 ? "" : "s"} ×{" "}
+                {money(Math.max(0, settings.entryFee - settings.juniorFee))}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                To juniors
+              </dt>
+              <dd className="font-medium tabular-nums">
+                {money(totals.juniorShare)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                To club
+              </dt>
+              <dd className="font-medium tabular-nums">
+                {money(totals.toClub)}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
+            {totals.juniors === 0
+              ? "No juniors entered, so the whole overage goes to the club."
+              : totals.overage === 0
+                ? "There is no overage yet."
+                : totals.overage < totals.juniorDifference
+                  ? "The overage is less than the junior fee difference, so all of it goes to the juniors and none to the club."
+                  : "The juniors are covered up to the adult fee; the rest goes to the club."}
+          </p>
+        </section>
       </section>
     </div>
   );

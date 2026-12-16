@@ -9,7 +9,8 @@
  * Each payout is rounded to the nearest $5 or $10. When 3 places pay, 3rd
  * place gets the entry fee back instead of a percent, and the rounded amount
  * never passes the pot. Anything left after the places are paid is the
- * overage: it pays the junior fee difference first, then goes to the club.
+ * overage. The overage from every class is one pool: it goes to the juniors
+ * first, to bring them up to the adult fee, then the rest goes to the club.
  */
 import {
   isDoubles,
@@ -124,11 +125,22 @@ export type ClassPayout = {
   places: PayoutPlace[];
   /** Money left in the pot after the rounded places are paid. */
   overage: number;
-  /** Junior fee difference: adult fee minus junior fee for each junior. */
+};
+
+export type PayoutTotals = {
+  collected: number;
+  userFees: number;
+  pot: number;
+  paidOut: number;
+  /** Overage from every class, as one pool for the whole tournament. */
+  overage: number;
+  adults: number;
+  juniors: number;
+  /** Adult fee minus junior fee, for each junior in the tournament. */
   juniorDifference: number;
-  /** Part of the overage that pays the junior fee difference first. */
+  /** Overage that goes to the juniors first, up to the junior fee difference. */
   juniorShare: number;
-  /** Rest of the overage, which goes to the club. */
+  /** Overage left after the juniors, which goes to the club. */
   toClub: number;
 };
 
@@ -255,10 +267,6 @@ export function classPayout(
     places.reduce((sum, place) => sum + place.amount, 0),
   );
   const overage = Math.max(0, roundCents(pot - paidOut));
-  const juniorPerPerson = Math.max(0, settings.entryFee - settings.juniorFee);
-  const juniorDifference = roundCents(juniors * juniorPerPerson);
-  const juniorShare = roundCents(Math.min(overage, juniorDifference));
-  const toClub = roundCents(overage - juniorShare);
 
   return {
     klass,
@@ -272,6 +280,52 @@ export function classPayout(
     paidOut,
     places,
     overage,
+  };
+}
+
+/**
+ * Whole-tournament totals. The overage from every class is one pool: it is
+ * used first to bring the juniors up to the adult fee, then the rest goes to
+ * the club.
+ */
+export function payoutTotals(
+  results: ClassPayout[],
+  settings: PayoutSettings,
+): PayoutTotals {
+  const sums = results.reduce(
+    (sum, result) => ({
+      collected: sum.collected + result.collected,
+      userFees: sum.userFees + result.userFees,
+      pot: sum.pot + result.pot,
+      paidOut: sum.paidOut + result.paidOut,
+      overage: sum.overage + result.overage,
+      adults: sum.adults + result.adults,
+      juniors: sum.juniors + result.juniors,
+    }),
+    {
+      collected: 0,
+      userFees: 0,
+      pot: 0,
+      paidOut: 0,
+      overage: 0,
+      adults: 0,
+      juniors: 0,
+    },
+  );
+  const overage = roundCents(sums.overage);
+  const juniorPerPerson = Math.max(0, settings.entryFee - settings.juniorFee);
+  const juniorDifference = roundCents(sums.juniors * juniorPerPerson);
+  const juniorShare = roundCents(Math.min(overage, juniorDifference));
+  const toClub = roundCents(overage - juniorShare);
+
+  return {
+    collected: roundCents(sums.collected),
+    userFees: roundCents(sums.userFees),
+    pot: roundCents(sums.pot),
+    paidOut: roundCents(sums.paidOut),
+    overage,
+    adults: sums.adults,
+    juniors: sums.juniors,
     juniorDifference,
     juniorShare,
     toClub,
