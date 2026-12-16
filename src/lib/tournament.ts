@@ -174,6 +174,20 @@ export type TournamentClass = {
   games: Game[];
 };
 
+/** The payout calculator's settings, kept with the tournament. */
+export type PayoutSettings = {
+  /** Adult entry fee, dollars per person. */
+  entryFee: number;
+  /** Junior or cadet entry fee, dollars per person. */
+  juniorFee: number;
+  /** Taken from each person's entry fee before payouts, dollars per entry. */
+  userFee: number;
+  /** Percent of the class pot for 1st, 2nd and 3rd when 3 places pay. */
+  threePlaces: [number, number, number];
+  /** Percent of the class pot for 1st and 2nd when 2 places pay. */
+  twoPlaces: [number, number];
+};
+
 export type Tournament = {
   id: string;
   name: string;
@@ -194,6 +208,8 @@ export type Tournament = {
    */
   entries: Entrant[];
   classes: TournamentClass[];
+  /** Payout calculator: fees and payout split. Missing uses the defaults. */
+  payout?: PayoutSettings;
   /**
    * Entries are fixed. A refresh from eShoe then brings only scores, and the
    * players, divisions and paid marks stay as the director has them here.

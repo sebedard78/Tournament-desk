@@ -1,0 +1,366 @@
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  PLACES_FROM_ENTRIES,
+  classPayout,
+  money,
+  payoutSettings,
+  type ClassPayout,
+} from "@/lib/payouts";
+import {
+  isDoubles,
+  type PayoutSettings,
+  type Tournament,
+} from "@/lib/tournament";
+import { cn } from "@/lib/utils";
+
+const PLACE_LABELS = ["1st", "2nd", "3rd"];
+
+function cleanNumber(text: string): number {
+  const number = Number(text);
+  if (!Number.isFinite(number) || number < 0) return 0;
+  return number;
+}
+
+function pctSum(list: number[]): number {
+  return list.reduce((sum, pct) => sum + pct, 0);
+}
+
+function PayoutCard({
+  result,
+  settings,
+}: {
+  result: ClassPayout;
+  settings: PayoutSettings;
+}) {
+  const {
+    klass,
+    entries,
+    people,
+    adults,
+    juniors,
+    collected,
+    userFees,
+    pot,
+    places,
+  } = result;
+  const doubles = isDoubles(klass);
+  const noun = doubles
+    ? entries === 1
+      ? "team"
+      : "teams"
+    : entries === 1
+      ? "entry"
+      : "entries";
+  const feeLine = [
+    adults > 0
+      ? `${adults} adult${adults === 1 ? "" : "s"} × ${money(settings.entryFee)}`
+      : "",
+    juniors > 0
+      ? `${juniors} junior${juniors === 1 ? "" : "s"} × ${money(settings.juniorFee)}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" + ");
+
+  return (
+    <div className="border border-border/70 bg-card p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-medium">
+          Class {klass.name || "—"}
+          {klass.className && klass.className !== klass.name
+            ? ` — ${klass.className}`
+            : ""}
+        </h4>
+        <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+          {entries} {noun} · {places.length} place
+          {places.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      {entries === 0 ? (
+        <p className="mt-2 text-[13px] text-muted-foreground">
+          No entries in this class yet.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            {doubles ? `${people} players: ` : ""}
+            {feeLine || "No entry fee set."}
+          </p>
+
+          <dl className="mt-3 grid grid-cols-3 gap-2 border-y border-border/70 py-2 text-[13px]">
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Entry fees
+              </dt>
+              <dd className="tabular-nums">{money(collected)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                User fees
+              </dt>
+              <dd className="tabular-nums">{money(userFees)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                Payout pot
+              </dt>
+              <dd className="font-medium tabular-nums">{money(pot)}</dd>
+            </div>
+          </dl>
+
+          <ul className="mt-2 divide-y divide-border/60">
+            {places.map((place) => (
+              <li
+                key={place.place}
+                className="flex items-baseline justify-between gap-3 py-1.5 text-sm"
+              >
+                <span>
+                  {PLACE_LABELS[place.place - 1] ?? `${place.place}th`} place{" "}
+                  <span className="text-[11px] text-muted-foreground">
+                    ({place.pct}%)
+                  </span>
+                </span>
+                <span className="font-medium tabular-nums">
+                  {money(place.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+            {entries >= PLACES_FROM_ENTRIES
+              ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places.`
+              : entries === 1
+                ? "One entry pays 1 place."
+                : `Under ${PLACES_FROM_ENTRIES} entries pay 2 places.`}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The payout calculator.
+ *
+ * Setup asks for the entry fees and the payout split; below it every class
+ * shows the money its own entries make and what each place is paid.
+ */
+export function PayoutsPanel({
+  tournament,
+  onChange,
+}: {
+  tournament: Tournament;
+  onChange: (changes: Partial<Tournament>) => void;
+}) {
+  const settings = payoutSettings(tournament);
+  const save = (changes: Partial<PayoutSettings>) =>
+    onChange({ payout: { ...settings, ...changes } });
+
+  const results = tournament.classes.map((klass) =>
+    classPayout(klass, settings),
+  );
+  const totals = results.reduce(
+    (sum, result) => ({
+      collected: sum.collected + result.collected,
+      userFees: sum.userFees + result.userFees,
+      pot: sum.pot + result.pot,
+    }),
+    { collected: 0, userFees: 0, pot: 0 },
+  );
+
+  const threeSum = pctSum(settings.threePlaces);
+  const twoSum = pctSum(settings.twoPlaces);
+
+  const splitInput = (
+    which: "threePlaces" | "twoPlaces",
+    index: number,
+    label: string,
+  ) => {
+    const list = settings[which] as number[];
+    return (
+      <div key={`${which}-${index}`} className="space-y-1">
+        <span className="text-[11px] text-muted-foreground">{label} %</span>
+        <Input
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          value={list[index] ?? 0}
+          onChange={(event) => {
+            const next = list.map((pct, at) =>
+              at === index ? Math.min(100, cleanNumber(event.target.value)) : pct,
+            );
+            save(
+              which === "threePlaces"
+                ? { threePlaces: [next[0], next[1], next[2]] }
+                : { twoPlaces: [next[0], next[1]] },
+            );
+          }}
+          aria-label={
+            which === "threePlaces"
+              ? `3 places, ${label} place percent`
+              : `2 places, ${label} place percent`
+          }
+        />
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-base font-medium tracking-tight">
+          Payout calculator
+        </h2>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          Set the entry fees first. Each class pays out its own entry fees: a
+          class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and a
+          class with fewer pays 2 places.
+        </p>
+      </div>
+
+      <section className="border border-border/70 bg-card p-4">
+        <h3 className="text-sm font-medium tracking-tight">Setup</h3>
+
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-entry">Entry fee ($)</Label>
+            <Input
+              id="payout-entry"
+              type="number"
+              min={0}
+              step={1}
+              value={settings.entryFee}
+              onChange={(event) =>
+                save({ entryFee: cleanNumber(event.target.value) })
+              }
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Per person.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-junior">Junior entry fee ($)</Label>
+            <Input
+              id="payout-junior"
+              type="number"
+              min={0}
+              step={1}
+              value={settings.juniorFee}
+              onChange={(event) =>
+                save({ juniorFee: cleanNumber(event.target.value) })
+              }
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Per junior or cadet. Taken from the player&apos;s division.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-user">User fee per entry ($)</Label>
+            <Input
+              id="payout-user"
+              type="number"
+              min={0}
+              step={1}
+              value={settings.userFee}
+              onChange={(event) =>
+                save({ userFee: cleanNumber(event.target.value) })
+              }
+            />
+            <p className="text-[11px] leading-4 text-muted-foreground">
+              Taken from each person&apos;s entry fee before the payout. Enter
+              0 when there is none.
+            </p>
+          </div>
+        </div>
+
+        <h3 className="mt-6 text-sm font-medium tracking-tight">
+          Payout split
+        </h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>3 places: {PLACES_FROM_ENTRIES} or more entries</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {PLACE_LABELS.map((label, index) =>
+                splitInput("threePlaces", index, label),
+              )}
+            </div>
+            <p
+              className={cn(
+                "text-[11px] leading-4",
+                threeSum === 100 ? "text-muted-foreground" : "text-warm",
+              )}
+            >
+              Adds up to {threeSum}%
+              {threeSum === 100 ? "." : ". Set it to 100%."}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>
+              2 places: under {PLACES_FROM_ENTRIES} entries
+            </Label>
+            <div className="grid grid-cols-2 gap-2">
+              {PLACE_LABELS.slice(0, 2).map((label, index) =>
+                splitInput("twoPlaces", index, label),
+              )}
+            </div>
+            <p
+              className={cn(
+                "text-[11px] leading-4",
+                twoSum === 100 ? "text-muted-foreground" : "text-warm",
+              )}
+            >
+              Adds up to {twoSum}%
+              {twoSum === 100 ? "." : ". Set it to 100%."}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-4 text-[11px] leading-4 text-muted-foreground">
+          In doubles, each partner pays an entry fee and a team is one entry
+          for the place count.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-base font-medium tracking-tight">
+            Class payouts
+          </h3>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            Each class uses its own entries and pays its own places.
+          </p>
+        </div>
+
+        {results.length === 0 ? (
+          <div className="border border-dashed border-border/70 px-5 py-10 text-center">
+            <p className="text-sm text-muted-foreground">
+              No classes in this tournament yet.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {results.map((result) => (
+              <PayoutCard
+                key={result.klass.id}
+                result={result}
+                settings={settings}
+              />
+            ))}
+          </div>
+        )}
+
+        <p className="text-[12px] text-muted-foreground">
+          All classes: {money(totals.collected)} in entry fees ·{" "}
+          {money(totals.userFees)} user fees · {money(totals.pot)} paid out.
+        </p>
+      </section>
+    </div>
+  );
+}

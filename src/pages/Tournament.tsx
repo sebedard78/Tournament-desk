@@ -10,6 +10,7 @@ import { EntriesPanel } from "@/components/tournament/EntriesPanel";
 import { EntryPool } from "@/components/tournament/EntryPool";
 import { EshoeClasses } from "@/components/tournament/EshoeClasses";
 import { ResultsPanel } from "@/components/tournament/ResultsPanel";
+import { PayoutsPanel } from "@/components/tournament/PayoutsPanel";
 import { PrintSheets, type PrintJob } from "@/components/tournament/PrintSheets";
 import { RefreshFromEshoe } from "@/components/tournament/RefreshFromEshoe";
 import { ScoresPanel } from "@/components/tournament/ScoresPanel";
@@ -40,6 +41,7 @@ const TABS = [
   { id: "scores", label: "Scores" },
   { id: "standings", label: "Standings" },
   { id: "send", label: "Send" },
+  { id: "payouts", label: "Payouts" },
 ];
 
 const PAGE_STYLE_ID = "desk-print-page";
@@ -395,7 +397,11 @@ export default function Tournament() {
             <EshoeClasses tournament={tournament} onChange={patch} />
           </TabsContent>
 
-          {activeClass && tab !== "setup" ? (
+          <TabsContent value="payouts" className="mt-6">
+            <PayoutsPanel tournament={tournament} onChange={patch} />
+          </TabsContent>
+
+          {activeClass && tab !== "setup" && tab !== "payouts" ? (
             <>
               <div className="mt-6 flex flex-wrap items-center gap-2">
                 {tournament.classes.map((klass) => (
