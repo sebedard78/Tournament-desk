@@ -1,3 +1,4 @@
+import { money, payoutSettings, payoutTournament } from "@/lib/payouts";
 import {
   RANK_METHODS,
   classBase,
@@ -33,7 +34,8 @@ import {
 export type PrintJob =
   | { kind: "lineup" }
   | { kind: "cards"; classId: string }
-  | { kind: "results"; classId: string | null };
+  | { kind: "results"; classId: string | null }
+  | { kind: "payouts" };
 
 const RULE = "border-black/60";
 
@@ -1171,6 +1173,241 @@ function ResultsSheet({
   );
 }
 
+const PLACE_NAMES = ["1st", "2nd", "3rd"];
+
+/** Money lines laid out two to a row: label, amount, label, amount. */
+function PayoutPairs({ lines }: { lines: Array<[string, string]> }) {
+  const rows: Array<[string, string, string, string]> = [];
+  for (let index = 0; index < lines.length; index += 2) {
+    const first = lines[index];
+    const second = lines[index + 1];
+    rows.push([
+      first[0],
+      first[1],
+      second ? second[0] : "",
+      second ? second[1] : "",
+    ]);
+  }
+  return (
+    <table className="mt-1 w-full table-fixed border-collapse text-[13px] leading-tight">
+      <colgroup>
+        <col style={{ width: "34%" }} />
+        <col style={{ width: "16%" }} />
+        <col style={{ width: "34%" }} />
+        <col style={{ width: "16%" }} />
+      </colgroup>
+      <tbody>
+        {rows.map((row, index) => (
+          <tr key={index} className={`border-b ${RULE}`}>
+            <td className="py-1 pr-2">{row[0]}</td>
+            <td className="py-1 pr-4 text-right tabular-nums">{row[1]}</td>
+            <td className="py-1 pr-2">{row[2]}</td>
+            <td className="py-1 text-right tabular-nums">{row[3]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * The payout report: the fees and rounding, the itemized expenses, what each
+ * class pays its places, and where the tournament money ends up. Plain black
+ * on white, like the other sheets.
+ */
+function PayoutSheet({ tournament }: { tournament: Tournament }) {
+  const settings = payoutSettings(tournament);
+  const { results, totals } = payoutTournament(tournament.classes, settings);
+  const played = results.filter((result) => result.entries > 0);
+  const expenses = settings.expenseItems ?? [];
+  const gap = Math.max(0, settings.entryFee - settings.juniorFee);
+
+  const setupLine = [
+    `Entry fee ${money(settings.entryFee)} per person`,
+    `Junior fee ${money(settings.juniorFee)}`,
+    `User fee ${money(settings.userFee)} per person`,
+    settings.roundTo > 0
+      ? `Payouts rounded to the nearest $${settings.roundTo}`
+      : "No rounding",
+    `3 places pay ${settings.threePlaces[0]}% / ${settings.threePlaces[1]}% and the entry fee back`,
+    `2 places pay ${settings.twoPlaces[0]}% / ${settings.twoPlaces[1]}%`,
+  ].join(" · ");
+
+  const moneyLines: Array<[string, string]> = [
+    ["Entry fees", money(totals.collected)],
+    ["User fees", money(totals.userFees)],
+    ["Entry money", money(totals.pot)],
+    ["Sponsor", totals.sponsor > 0 ? `+${money(totals.sponsor)}` : money(0)],
+    [
+      "Expenses",
+      totals.expensesTaken > 0
+        ? `−${money(totals.expensesTaken)}`
+        : money(0),
+    ],
+    ["Prize pool", money(totals.prizeMoney)],
+  ];
+
+  const overageLines: Array<[string, string]> = [
+    ["Overage (all classes)", money(totals.overage)],
+    ["Junior fee difference", money(totals.juniorDifference)],
+    ["To junior classes", money(totals.toJuniors)],
+    ["Paid out from the share", money(totals.extraPaid)],
+    ["Total paid out", money(totals.paidOut)],
+    ["To club", money(totals.toClub)],
+  ];
+  if (totals.sponsorNotPaid > 0) {
+    overageLines.push([
+      "Sponsor not paid out (not club money)",
+      money(totals.sponsorNotPaid),
+    ]);
+  }
+
+  return (
+    <div>
+      <Head
+        tournament={tournament}
+        title="Payout report"
+        note={`${played.length} class${played.length === 1 ? "" : "es"} with entries`}
+      />
+
+      <section className="mb-4">
+        <h2 className="text-lg font-semibold">Setup</h2>
+        <p className="mt-1 text-[13px]">{setupLine}</p>
+
+        <h3 className="mt-3 text-[15px] font-semibold">Expenses</h3>
+        {expenses.length === 0 ? (
+          <p className="text-[13px] italic">No expenses entered.</p>
+        ) : (
+          <table className="mt-1 w-full table-fixed border-collapse text-[13px] leading-tight">
+            <colgroup>
+              <col />
+              <col style={{ width: "16%" }} />
+            </colgroup>
+            <tbody>
+              {expenses.map((item, index) => (
+                <tr key={item.id} className={`border-b ${RULE}`}>
+                  <td className="py-1 pr-2">
+                    {item.label.trim() || `Expense ${index + 1}`}
+                  </td>
+                  <td className="py-1 text-right tabular-nums">
+                    {money(item.amount)}
+                  </td>
+                </tr>
+              ))}
+              <tr className={`border-b ${RULE} font-semibold`}>
+                <td className="py-1 pr-2">Total expenses</td>
+                <td className="py-1 text-right tabular-nums">
+                  {money(totals.expenses)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        {totals.expenses > totals.expensesTaken ? (
+          <p className="mt-1 text-[12px] italic">
+            Expenses are {money(totals.expenses)}, more than the{" "}
+            {money(totals.pot)} entry money. Only {money(totals.expensesTaken)}{" "}
+            comes out of the entry money.
+          </p>
+        ) : null}
+      </section>
+
+      <section className="mb-4">
+        <h2 className="text-lg font-semibold">Class payouts</h2>
+        {played.length === 0 ? (
+          <p className="mt-1 text-[13px] italic">
+            No class has entries yet.
+          </p>
+        ) : (
+          played.map((result) => {
+            const lines: Array<[string, string]> = [
+              ["Entries", String(result.entries)],
+              ["Entry fees", money(result.collected)],
+              ["User fees", money(result.userFees)],
+              ["Payout pot", money(result.pot)],
+            ];
+            if (result.expenseShare > 0) {
+              lines.push(["Expenses share", `−${money(result.expenseShare)}`]);
+            }
+            if (result.sponsorShare > 0) {
+              lines.push(["Sponsor share", `+${money(result.sponsorShare)}`]);
+            }
+            if (result.expenseShare > 0 || result.sponsorShare > 0) {
+              lines.push(["Class prize money", money(result.classPrize)]);
+            }
+            if (result.poolIn > 0) {
+              lines.push(["To overage pool", `−${money(result.poolIn)}`]);
+            }
+            if (result.poolShare > 0) {
+              lines.push(["Overage share", `+${money(result.poolShare)}`]);
+            }
+            lines.push(["Prize money", money(result.prizePool)]);
+            lines.push(["Paid out", money(result.paidOut)]);
+            lines.push(["Overage", money(result.overage)]);
+
+            return (
+              <div
+                key={result.klass.id}
+                className="print-card mb-3 border-b border-black/60 pb-3"
+              >
+                <h3 className="text-[15px] font-semibold">
+                  {classLabel(result.klass)}
+                  <span className="ml-2 text-[12px] font-normal">
+                    {result.entries}{" "}
+                    {isDoubles(result.klass)
+                      ? result.entries === 1
+                        ? "team"
+                        : "teams"
+                      : result.entries === 1
+                        ? "entry"
+                        : "entries"}{" "}
+                    · {result.places.length} place
+                    {result.places.length === 1 ? "" : "s"}
+                  </span>
+                </h3>
+                <PayoutPairs lines={lines} />
+                <p className="mt-1.5 text-[13px]">
+                  {result.places
+                    .map(
+                      (place) =>
+                        `${PLACE_NAMES[place.place - 1] ?? `${place.place}th`} place ${
+                          place.entryBack
+                            ? "(entry fee back)"
+                            : `(${place.pct}%)`
+                        } ${money(place.amount)}`,
+                    )
+                    .join("  ·  ")}
+                </p>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className="mb-4">
+        <h2 className="text-lg font-semibold">Tournament money</h2>
+        <PayoutPairs lines={moneyLines} />
+        <p className="mt-1 text-[12px]">
+          {money(totals.pot)} entry money − {money(totals.expensesTaken)}{" "}
+          expenses + {money(totals.sponsor)} sponsor = {money(totals.prizeMoney)}{" "}
+          prize pool. Expenses and sponsor are divided across the classes by
+          their entry money.
+        </p>
+      </section>
+
+      <section className="mb-4">
+        <h2 className="text-lg font-semibold">Tournament overage</h2>
+        <PayoutPairs lines={overageLines} />
+        <p className="mt-1 text-[12px]">
+          Rounding overage goes to the classes with a junior, up to{" "}
+          {money(gap)} for each junior. What is left goes to the club, but
+          sponsor money never goes to the club.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 /** The sheet to print for one job. */
 export function PrintSheets({
   job,
@@ -1180,6 +1417,7 @@ export function PrintSheets({
   tournament: Tournament;
 }) {
   if (job.kind === "lineup") return <LineupSheet tournament={tournament} />;
+  if (job.kind === "payouts") return <PayoutSheet tournament={tournament} />;
 
   const klass = tournament.classes.find((entry) => entry.id === job.classId);
   if (!klass) return <ResultsSheet tournament={tournament} classId={null} />;

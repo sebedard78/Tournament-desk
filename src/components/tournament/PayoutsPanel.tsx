@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -16,13 +17,22 @@ import {
 } from "@/lib/payouts";
 import {
   isDoubles,
+  newId,
+  type ExpenseItem,
   type PayoutRound,
   type PayoutSettings,
   type Tournament,
 } from "@/lib/tournament";
 import { cn } from "@/lib/utils";
+import { Plus, Printer, Trash2 } from "lucide-react";
 
 const PLACE_LABELS = ["1st", "2nd", "3rd"];
+
+function expenseTotal(items: ExpenseItem[]): number {
+  return (
+    Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
+  );
+}
 
 function cleanNumber(text: string): number {
   const number = Number(text);
@@ -217,7 +227,7 @@ function PayoutCard({
               ? ` Payouts rounded to the nearest $${settings.roundTo}.`
               : " No rounding."}
             {poolIn > 0 || poolShare > 0
-              ? " Rounding overage goes to the pool; money left after the payouts goes to the club."
+              ? " Rounding overage goes to the pool; money left after the payouts goes to the club, but sponsor money never goes to the club."
               : ""}
           </p>
         </>
@@ -237,15 +247,30 @@ function PayoutCard({
 export function PayoutsPanel({
   tournament,
   onChange,
+  onPrint,
 }: {
   tournament: Tournament;
   onChange: (changes: Partial<Tournament>) => void;
+  onPrint: () => void;
 }) {
   const settings = payoutSettings(tournament);
   const save = (changes: Partial<PayoutSettings>) =>
     onChange({ payout: { ...settings, ...changes } });
 
   const { results, totals } = payoutTournament(tournament.classes, settings);
+  const expenseItems = settings.expenseItems ?? [];
+  const saveExpenses = (next: ExpenseItem[]) =>
+    save({ expenseItems: next, expenses: expenseTotal(next) });
+  const addExpense = () =>
+    saveExpenses([...expenseItems, { id: newId(), label: "", amount: 0 }]);
+  const changeExpense = (id: string, changes: Partial<ExpenseItem>) =>
+    saveExpenses(
+      expenseItems.map((item) =>
+        item.id === id ? { ...item, ...changes } : item,
+      ),
+    );
+  const removeExpense = (id: string) =>
+    saveExpenses(expenseItems.filter((item) => item.id !== id));
 
   const twoSum = pctSum(settings.twoPlaces);
 
@@ -286,21 +311,28 @@ export function PayoutsPanel({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-base font-medium tracking-tight">
-          Payout calculator
-        </h2>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          Set the entry fees first. Each class pays out its own entry fees: a
-          class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and a
-          class with fewer pays 2 places. Expenses for the whole tournament
-          come out of the entry money first, and sponsor money is added; both
-          are divided across the classes by their entry money. Payouts are
-          rounded to the nearest $5 or $10; 3rd place gets the entry fee back.
-          The overage from every class is one pool: it goes to the classes that
-          have a junior in it, to bring their juniors up to the adult fee, then
-          the rest goes to the club.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-medium tracking-tight">
+            Payout calculator
+          </h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            Set the entry fees first. Each class pays out its own entry fees: a
+            class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and
+            a class with fewer pays 2 places. Expenses for the whole tournament
+            come out of the entry money first, and sponsor money is added; both
+            are divided across the classes by their entry money. Payouts are
+            rounded to the nearest $5 or $10; 3rd place gets the entry fee
+            back. The overage from every class is one pool: it goes to the
+            classes that have a junior in it, to bring their juniors up to the
+            adult fee, then the rest goes to the club. Sponsor money never goes
+            to the club.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" onClick={onPrint}>
+          <Printer className="size-3.5" />
+          Print payout report
+        </Button>
       </div>
 
       <section className="border border-border/70 bg-card p-4">
@@ -398,26 +430,77 @@ export function PayoutsPanel({
             />
             <p className="text-[11px] leading-4 text-muted-foreground">
               Given to the whole tournament. Added to the prize pool and
-              divided across the classes by their entry money.
+              divided across the classes by their entry money. Sponsor money
+              never goes to the club.
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="payout-expenses">Expenses ($)</Label>
-            <Input
-              id="payout-expenses"
-              type="number"
-              min={0}
-              step={1}
-              value={settings.expenses}
-              onChange={(event) =>
-                save({ expenses: cleanNumber(event.target.value) })
-              }
-            />
+            <div className="flex items-baseline justify-between gap-3">
+              <Label>Expenses (itemized)</Label>
+              <span className="text-[13px] tabular-nums">
+                Total {money(settings.expenses)}
+              </span>
+            </div>
+            {expenseItems.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">
+                No expenses entered.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {expenseItems.map((item, index) => (
+                  <li key={item.id} className="flex items-center gap-2">
+                    <Input
+                      id={`payout-expense-label-${index}`}
+                      value={item.label}
+                      onChange={(event) =>
+                        changeExpense(item.id, { label: event.target.value })
+                      }
+                      placeholder={`Expense ${index + 1}, e.g. Hall rent`}
+                      aria-label={`Expense ${index + 1} name`}
+                      className="min-w-0 flex-1"
+                    />
+                    <Input
+                      id={`payout-expense-amount-${index}`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={item.amount}
+                      onChange={(event) =>
+                        changeExpense(item.id, {
+                          amount: cleanNumber(event.target.value),
+                        })
+                      }
+                      aria-label={`Expense ${index + 1} amount`}
+                      className="w-24"
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeExpense(item.id)}
+                      aria-label={`Remove expense ${item.label.trim() || index + 1}`}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={addExpense}
+            >
+              <Plus className="size-3.5" />
+              Add expense
+            </Button>
             <p className="text-[11px] leading-4 text-muted-foreground">
-              Comes out of the entry money for the whole tournament before the
-              prize pool is divided across the classes. Each class carries a
-              share by its entry money.
+              Each item comes out of the entry money for the whole tournament
+              before the prize pool is divided across the classes. Each class
+              carries a share by its entry money.
             </p>
           </div>
         </div>
@@ -503,6 +586,7 @@ export function PayoutsPanel({
             Sponsor money is added to the whole tournament. Expenses come out
             of the entry money before the prize pool is divided across the
             classes. Both are divided by the entry money each class makes.
+            Sponsor money never goes to the club.
           </p>
 
           <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
@@ -568,10 +652,11 @@ export function PayoutsPanel({
           <p className="mt-1 text-[13px] text-muted-foreground">
             The overage from every class is one pool. It goes to the classes
             that have a junior in it, to bring their juniors up to the adult
-            fee or close to it. What is left goes to the club.
+            fee or close to it. What is left goes to the club, but sponsor
+            money never goes to the club.
           </p>
 
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3 lg:grid-cols-5">
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
             <div>
               <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                 Overage (all classes)
@@ -616,6 +701,19 @@ export function PayoutsPanel({
                 {money(totals.toClub)}
               </dd>
             </div>
+            {totals.sponsorNotPaid > 0 && (
+              <div>
+                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                  Sponsor not paid out
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {money(totals.sponsorNotPaid)}
+                </dd>
+                <dd className="text-[11px] text-muted-foreground">
+                  Does not go to the club.
+                </dd>
+              </div>
+            )}
           </dl>
 
           <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
@@ -630,6 +728,9 @@ export function PayoutsPanel({
                     : totals.extraPaid < totals.toJuniors
                       ? `The overage is shared across the classes with juniors. Payouts are rounded, so ${money(totals.toJuniors - totals.extraPaid)} stays unspent and goes to the club.`
                       : "The overage is shared across the classes with juniors."}
+            {totals.sponsorNotPaid > 0
+              ? ` ${money(totals.sponsorNotPaid)} of sponsor money is left after rounding and does not go to the club.`
+              : ""}
           </p>
         </section>
       </section>

@@ -177,6 +177,15 @@ export type TournamentClass = {
 /** Payout rounding: to the nearest $10, nearest $5, or no rounding. */
 export type PayoutRound = 0 | 5 | 10;
 
+/** One expense line in the tournament's itemized expenses. */
+export type ExpenseItem = {
+  id: string;
+  /** What the money went to, for example "Hall rent". */
+  label: string;
+  /** Dollars. */
+  amount: number;
+};
+
 /** The payout calculator's settings, kept with the tournament. */
 export type PayoutSettings = {
   /** Adult entry fee, dollars per person. */
@@ -187,8 +196,10 @@ export type PayoutSettings = {
   userFee: number;
   /** Money from a sponsor for the whole tournament, dollars. */
   sponsor: number;
-  /** Expenses for the whole tournament, taken from entry money, dollars. */
+  /** Total expenses for the whole tournament, the sum of the items, dollars. */
   expenses: number;
+  /** Itemized expenses for the whole tournament, taken from entry money. */
+  expenseItems?: ExpenseItem[];
   /** Round each place's payout to this many dollars. 0 keeps the cents. */
   roundTo: PayoutRound;
   /**

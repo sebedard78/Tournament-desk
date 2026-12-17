@@ -398,7 +398,11 @@ export default function Tournament() {
           </TabsContent>
 
           <TabsContent value="payouts" className="mt-6">
-            <PayoutsPanel tournament={tournament} onChange={patch} />
+            <PayoutsPanel
+              tournament={tournament}
+              onChange={patch}
+              onPrint={() => startPrint({ kind: "payouts" })}
+            />
           </TabsContent>
 
           {activeClass && tab !== "setup" && tab !== "payouts" ? (

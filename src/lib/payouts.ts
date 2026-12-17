@@ -16,10 +16,13 @@
  * never passes the pot. Anything left after the places are paid is the
  * overage. The overage from every class is one pool: it goes to the classes
  * that have a junior in it, to bring their juniors up to the adult fee. What
- * is left goes to the club.
+ * is left goes to the club, but sponsor money never goes to the club: any
+ * sponsor money that rounding leaves unspent is kept apart from the club's
+ * share.
  */
 import {
   isDoubles,
+  type ExpenseItem,
   type PayoutRound,
   type PayoutSettings,
   type Tournament,
@@ -35,6 +38,7 @@ export const DEFAULT_PAYOUT_SETTINGS: PayoutSettings = {
   userFee: 0,
   sponsor: 0,
   expenses: 0,
+  expenseItems: [],
   roundTo: 5,
   threePlaces: [50, 30],
   twoPlaces: [60, 40],
@@ -58,17 +62,46 @@ function roundNumber(value: unknown, fallback: PayoutRound): PayoutRound {
   return fallback;
 }
 
+/** Itemized expenses, or one line for a book saved with only a total. */
+function expenseList(value: unknown, legacyTotal: number): ExpenseItem[] {
+  if (Array.isArray(value)) {
+    return value.map((raw, index) => {
+      const item = (raw ?? {}) as Partial<ExpenseItem>;
+      return {
+        id:
+          typeof item.id === "string" && item.id
+            ? item.id
+            : `expense-${index + 1}`,
+        label: typeof item.label === "string" ? item.label : "",
+        amount: moneyNumber(item.amount, 0),
+      };
+    });
+  }
+  return legacyTotal > 0
+    ? [{ id: "expenses", label: "Expenses", amount: legacyTotal }]
+    : [];
+}
+
 /** The payout settings a tournament has, with the defaults filled in. */
 export function payoutSettings(tournament: Tournament): PayoutSettings {
   const saved = tournament.payout;
   const three = Array.isArray(saved?.threePlaces) ? saved.threePlaces : [];
   const two = Array.isArray(saved?.twoPlaces) ? saved.twoPlaces : [];
+  const legacyExpenses = moneyNumber(
+    saved?.expenses,
+    DEFAULT_PAYOUT_SETTINGS.expenses,
+  );
+  const expenseItems = expenseList(saved?.expenseItems, legacyExpenses);
+  const expenses = roundCents(
+    expenseItems.reduce((sum, item) => sum + item.amount, 0),
+  );
   return {
     entryFee: moneyNumber(saved?.entryFee, DEFAULT_PAYOUT_SETTINGS.entryFee),
     juniorFee: moneyNumber(saved?.juniorFee, DEFAULT_PAYOUT_SETTINGS.juniorFee),
     userFee: moneyNumber(saved?.userFee, DEFAULT_PAYOUT_SETTINGS.userFee),
     sponsor: moneyNumber(saved?.sponsor, DEFAULT_PAYOUT_SETTINGS.sponsor),
-    expenses: moneyNumber(saved?.expenses, DEFAULT_PAYOUT_SETTINGS.expenses),
+    expenses,
+    expenseItems,
     roundTo: roundNumber(saved?.roundTo, DEFAULT_PAYOUT_SETTINGS.roundTo),
     threePlaces: [
       pctNumber(three[0], DEFAULT_PAYOUT_SETTINGS.threePlaces[0]),
@@ -179,8 +212,10 @@ export type PayoutTotals = {
   toJuniors: number;
   /** Part of that share that raised the rounded payouts. */
   extraPaid: number;
-  /** Overage for the club: not given out, or not used because of rounding. */
+  /** Entry-money overage for the club. Sponsor money never goes here. */
   toClub: number;
+  /** Sponsor money not paid out after rounding; not given to the club. */
+  sponsorNotPaid: number;
 };
 
 function roundCents(value: number): number {
@@ -383,8 +418,9 @@ export function classPayout(
  * The overage from every class is one pool. It goes to the classes that have
  * a junior in it, up to the junior fee difference (adult fee minus junior fee
  * for each junior in those classes). Shares are equal per junior, and each
- * class pays its rounded places again from its share. The rest, and any share
- * that rounding leaves unspent, goes to the club.
+ * class pays its rounded places again from its share. What is left after the
+ * payouts goes to the club, but only out of entry money: sponsor money that
+ * rounding leaves unspent is kept apart and never goes to the club.
  */
 export function payoutTournament(
   classes: TournamentClass[],
@@ -524,6 +560,9 @@ export function payoutTournament(
   );
 
   const paidOut = roundCents(sums.paidOut);
+  // Money left after the payouts, split so the club only gets entry money.
+  const unspent = Math.max(0, roundCents(prizeMoney - paidOut));
+  const sponsorNotPaid = roundCents(Math.min(sponsor, unspent));
   const totals: PayoutTotals = {
     collected: roundCents(sums.collected),
     userFees: roundCents(sums.userFees),
@@ -541,7 +580,8 @@ export function payoutTournament(
     juniorDifference: roundCents(totalNeedCents / 100),
     toJuniors: roundCents(sums.poolShare),
     extraPaid: Math.max(0, roundCents(paidOut - sums.basePaidOut)),
-    toClub: Math.max(0, roundCents(prizeMoney - paidOut)),
+    toClub: roundCents(unspent - sponsorNotPaid),
+    sponsorNotPaid,
   };
 
   return { results, totals };
