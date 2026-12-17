@@ -242,7 +242,7 @@ function PayoutCard({
           <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
             {entries >= PLACES_FROM_ENTRIES
               ? sponsorShare > 0
-                ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places; with sponsor money 3rd place gets its entry-fee-back share of the whole prize pool.`
+                ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places; with sponsor money 3rd place gets its entry-fee-back share of the whole prize pool, up to the share left after 1st and 2nd.`
                 : `${PLACES_FROM_ENTRIES} or more entries pay 3 places; 3rd gets the entry fee back.`
               : entries === 1
                 ? "One entry pays 1 place."
@@ -352,7 +352,8 @@ export function PayoutsPanel({
             each other, and what is left is shared equally per player. When a
             class gets sponsor money, 3rd place gets the same share of its
             prize pool that the entry fee back is of the prize with no sponsor
-            money. The overage from every class is one pool: it goes to the
+            money, up to the share left after 1st and 2nd. The overage from
+            every class is one pool: it goes to the
             classes that have a junior in it, to bring their juniors up to the
             adult fee, then the rest goes to the club. Sponsor money never goes
             to the club.

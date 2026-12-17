@@ -289,9 +289,15 @@ function payPlaces(
 
   const sponsoredThird =
     placeCount === 3 && noSponsorPrize !== undefined && noSponsorPrize > 0;
+  // 3rd place never takes more than the share left after 1st and 2nd, so
+  // 2nd place keeps its percent and stays ahead of 3rd.
+  const thirdLeft = Math.max(
+    0,
+    100 - Math.max(0, settings.threePlaces[0]) - Math.max(0, settings.threePlaces[1]),
+  );
   const thirdPct = sponsoredThird
     ? Math.round(
-        Math.min(100, (entryBackRaw / noSponsorPrize) * 100) * 100,
+        Math.min(thirdLeft, (entryBackRaw / noSponsorPrize) * 100) * 100,
       ) / 100
     : 0;
 
@@ -325,15 +331,11 @@ function payPlaces(
   if (total > pot) {
     let excess = roundCents(total - pot);
     const unit = step > 0 ? step : 0.01;
-    // 1st and 2nd are trimmed from the last one back; 3rd place is trimmed
-    // only after them, so it keeps its no-sponsor share where it can.
     const order: number[] = [];
-    for (let index = Math.min(amounts.length, 2) - 1; index >= 0; index -= 1) {
+    for (let index = amounts.length - 1; index >= 0; index -= 1) {
       order.push(index);
     }
-    if (allAmounts.length > amounts.length || sponsoredThird) {
-      order.push(allAmounts.length - 1);
-    }
+    if (entryBackPlace) order.push(allAmounts.length - 1);
     for (const index of order) {
       if (excess <= 0) break;
       const trim = Math.min(
@@ -454,7 +456,8 @@ export function classPayout(
  *
  * When sponsor money is in a class's prize, 3rd place takes the same share of
  * the whole prize pool that the entry fee back is of the class prize with no
- * sponsor money, so it gets more than the fee back on a bigger pool.
+ * sponsor money, capped at the share left after 1st and 2nd, so it gets more
+ * than the fee back on a bigger pool while 2nd place stays clearly ahead.
  *
  * The overage from every class is one pool. It goes to the classes that have
  * a junior in it, up to the junior fee difference still not covered by the

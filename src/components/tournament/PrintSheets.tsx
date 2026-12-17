@@ -1229,7 +1229,7 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
     settings.roundTo > 0
       ? `Payouts rounded to the nearest $${settings.roundTo}`
       : "No rounding",
-    `3 places pay ${settings.threePlaces[0]}% / ${settings.threePlaces[1]}% and the entry fee back (with sponsor money, the fee-back share of the prize pool)`,
+    `3 places pay ${settings.threePlaces[0]}% / ${settings.threePlaces[1]}% and the entry fee back (with sponsor money, 3rd gets the fee-back share of the prize pool, up to the share left after 1st and 2nd)`,
     `2 places pay ${settings.twoPlaces[0]}% / ${settings.twoPlaces[1]}%`,
   ].join(" · ");
 
