@@ -1229,7 +1229,7 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
     settings.roundTo > 0
       ? `Payouts rounded to the nearest $${settings.roundTo}`
       : "No rounding",
-    `3 places pay ${settings.threePlaces[0]}% / ${settings.threePlaces[1]}% and the entry fee back`,
+    `3 places pay ${settings.threePlaces[0]}% / ${settings.threePlaces[1]}% and the entry fee back (with sponsor money, the fee-back share of the prize pool)`,
     `2 places pay ${settings.twoPlaces[0]}% / ${settings.twoPlaces[1]}%`,
   ].join(" · ");
 
@@ -1335,9 +1335,16 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
                 `+${money(result.juniorTopUp)}`,
               ]);
             }
+            if (result.sizeTopUp > 0) {
+              lines.push(["Size top-up (sponsor)", `+${money(result.sizeTopUp)}`]);
+            }
             const restSponsorShare =
-              Math.round((result.sponsorShare - result.juniorTopUp) * 100) /
-              100;
+              Math.round(
+                (result.sponsorShare -
+                  result.juniorTopUp -
+                  result.sizeTopUp) *
+                  100,
+              ) / 100;
             if (restSponsorShare > 0) {
               lines.push(["Sponsor share", `+${money(restSponsorShare)}`]);
             }
@@ -1401,7 +1408,8 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
           expenses + {money(totals.sponsor)} sponsor = {money(totals.prizeMoney)}{" "}
           prize pool. Expenses are divided across the classes by their entry
           money. Sponsor money first brings each junior up to the adult fee,
-          then the rest is divided by entry money.
+          then makes classes of the same size even with each other, and what
+          is left is shared equally per player.
         </p>
       </section>
 

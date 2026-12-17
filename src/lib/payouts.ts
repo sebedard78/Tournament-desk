@@ -167,6 +167,8 @@ export type ClassPayout = {
   expenseShare: number;
   /** Sponsor money that brings this class's juniors up to the adult fee. */
   juniorTopUp: number;
+  /** Sponsor money that makes this class even with the same-size classes. */
+  sizeTopUp: number;
   /** Share of the tournament sponsor money added to this class. */
   sponsorShare: number;
   /** Money the class plays for after expenses and sponsor, before rounding. */
@@ -262,6 +264,13 @@ function payPlaces(
   juniors: number,
   pot: number,
   settings: PayoutSettings,
+  /**
+   * The class prize with no sponsor money. Given when sponsor money is in the
+   * pot: 3rd place then takes its no-sponsor ratio (the entry fee back as a
+   * share of the no-sponsor prize) of the whole prize pool, so it gets more
+   * than the fee back when the pool is bigger.
+   */
+  noSponsorPrize?: number,
 ): { places: PayoutPlace[]; paidOut: number } {
   const doubles = isDoubles(klass);
   const entries = klass.entrants.length;
@@ -269,11 +278,30 @@ function payPlaces(
     entries === 0 ? 0 : entries >= PLACES_FROM_ENTRIES ? 3 : Math.min(2, entries);
   const step = settings.roundTo;
 
-  // Percent shares for the places that take part of the pot. With 3 places,
-  // 3rd place gets the entry fee back instead of a share.
+  // "Their money back": the entry fee. A doubles team is two people, so both
+  // fees come back. A class of juniors gets the junior fee back.
+  const peoplePerEntry = doubles ? 2 : 1;
+  const perPerson =
+    flagsCount > 0 && juniors === flagsCount
+      ? settings.juniorFee
+      : settings.entryFee;
+  const entryBackRaw = Math.max(0, perPerson * peoplePerEntry);
+
+  const sponsoredThird =
+    placeCount === 3 && noSponsorPrize !== undefined && noSponsorPrize > 0;
+  const thirdPct = sponsoredThird
+    ? Math.round(
+        Math.min(100, (entryBackRaw / noSponsorPrize) * 100) * 100,
+      ) / 100
+    : 0;
+
+  // Percent shares for the places that take part of the pot. With 3 places
+  // and no sponsor money, 3rd place gets the entry fee back instead of a share.
   const pcts: number[] =
     placeCount === 3
-      ? settings.threePlaces
+      ? sponsoredThird
+        ? [settings.threePlaces[0], settings.threePlaces[1], thirdPct]
+        : settings.threePlaces
       : placeCount === 2
         ? settings.twoPlaces
         : placeCount === 1
@@ -283,32 +311,29 @@ function payPlaces(
     Math.max(0, roundPayout((pot * Math.max(0, pct)) / 100, step)),
   );
 
-  let entryBack = 0;
-  if (placeCount === 3) {
-    // "Their money back": the entry fee. A doubles team is two people, so both
-    // fees come back. A class of juniors gets the junior fee back.
-    const peoplePerEntry = doubles ? 2 : 1;
-    const perPerson =
-      flagsCount > 0 && juniors === flagsCount
-        ? settings.juniorFee
-        : settings.entryFee;
-    entryBack = Math.max(0, roundPayout(perPerson * peoplePerEntry, step));
-  }
+  const entryBackPlace = placeCount === 3 && !sponsoredThird;
+  const entryBack = entryBackPlace
+    ? Math.max(0, roundPayout(entryBackRaw, step))
+    : 0;
 
   // Rounded payouts never pass the pot: trim the percent places from the last
   // one back, a whole step at a time, then the entry fee back if needed.
-  const allAmounts = placeCount === 3 ? [...amounts, entryBack] : amounts;
+  const allAmounts = entryBackPlace ? [...amounts, entryBack] : amounts;
   const total = roundCents(
     allAmounts.reduce((sum, amount) => sum + amount, 0),
   );
   if (total > pot) {
     let excess = roundCents(total - pot);
     const unit = step > 0 ? step : 0.01;
+    // 1st and 2nd are trimmed from the last one back; 3rd place is trimmed
+    // only after them, so it keeps its no-sponsor share where it can.
     const order: number[] = [];
-    for (let index = amounts.length - 1; index >= 0; index -= 1) {
+    for (let index = Math.min(amounts.length, 2) - 1; index >= 0; index -= 1) {
       order.push(index);
     }
-    if (placeCount === 3) order.push(allAmounts.length - 1);
+    if (allAmounts.length > amounts.length || sponsoredThird) {
+      order.push(allAmounts.length - 1);
+    }
     for (const index of order) {
       if (excess <= 0) break;
       const trim = Math.min(
@@ -325,7 +350,7 @@ function payPlaces(
     pct: Math.max(0, pcts[index]),
     amount: roundCents(allAmounts[index]),
   }));
-  if (placeCount === 3) {
+  if (entryBackPlace) {
     places.push({
       place: 3,
       pct: null,
@@ -398,6 +423,7 @@ export function classPayout(
     pot,
     expenseShare: 0,
     juniorTopUp: 0,
+    sizeTopUp: 0,
     sponsorShare: 0,
     classPrize: pot,
     basePaidOut: base.paidOut,
@@ -421,8 +447,14 @@ export function classPayout(
  * Sponsor money first makes a class with a junior even with a class of the
  * same size that has no junior: each junior gets the difference between the
  * adult fee and the junior fee. When the sponsor money is short of that, it
- * is shared equally per junior. What is left of the sponsor money is divided
- * across the classes by their entry money.
+ * is shared equally per junior. Next, what is left brings every class up to
+ * the highest class prize among the classes with the same number of entries
+ * and the same format, so classes of the same size are even. What is still
+ * left is shared equally per player.
+ *
+ * When sponsor money is in a class's prize, 3rd place takes the same share of
+ * the whole prize pool that the entry fee back is of the class prize with no
+ * sponsor money, so it gets more than the fee back on a bigger pool.
  *
  * The overage from every class is one pool. It goes to the classes that have
  * a junior in it, up to the junior fee difference still not covered by the
@@ -464,28 +496,70 @@ export function payoutTournament(
   );
   const juniorTopUpTotal = roundCents(Math.min(sponsor, totalJuniorNeed));
   const juniorTopUps = shareByPot(juniorTopUpTotal, juniorNeeds);
-  const restSponsor = roundCents(sponsor - juniorTopUpTotal);
+  let sponsorLeft = roundCents(sponsor - juniorTopUpTotal);
+
+  // Next, sponsor money makes classes of the same size even: every class is
+  // brought up to the highest class prize among the classes with the same
+  // number of entries and the same format.
+  const baseAfterJunior = own.map((result, index) =>
+    roundCents(result.pot - expenseShares[index] + juniorTopUps[index]),
+  );
+  const sizeGroups = new Map<string, number[]>();
+  own.forEach((result, index) => {
+    if (result.entries <= 0) return;
+    const key = `${isDoubles(result.klass) ? "D" : "S"}:${result.entries}`;
+    const group = sizeGroups.get(key) ?? [];
+    group.push(index);
+    sizeGroups.set(key, group);
+  });
+  const sizeNeeds = own.map(() => 0);
+  for (const group of sizeGroups.values()) {
+    const top = Math.max(...group.map((index) => baseAfterJunior[index]));
+    for (const index of group) {
+      sizeNeeds[index] = roundCents(
+        Math.max(0, top - baseAfterJunior[index]),
+      );
+    }
+  }
+  const totalSizeNeed = roundCents(
+    sizeNeeds.reduce((sum, need) => sum + need, 0),
+  );
+  const sizeTopUpTotal = roundCents(Math.min(sponsorLeft, totalSizeNeed));
+  const sizeTopUps =
+    sizeTopUpTotal > 0
+      ? shareByPot(sizeTopUpTotal, sizeNeeds)
+      : own.map(() => 0);
+  sponsorLeft = roundCents(sponsorLeft - sizeTopUpTotal);
+
+  // What is left of the sponsor money is shared equally per player, so two
+  // classes of the same size stay even.
   const sponsorShares = shareByPot(
-    restSponsor,
-    own.map((result) => result.pot),
+    sponsorLeft,
+    own.map((result) => result.people),
   );
 
   const baseResults = own.map((result, index): ClassPayout => {
     const expenseShare = expenseShares[index];
     const juniorTopUp = juniorTopUps[index];
-    const sponsorShare = roundCents(juniorTopUp + sponsorShares[index]);
+    const sizeTopUp = sizeTopUps[index];
+    const sponsorShare = roundCents(
+      juniorTopUp + sizeTopUp + sponsorShares[index],
+    );
     const classPrize = roundCents(result.pot - expenseShare + sponsorShare);
+    const noSponsorPrize = roundCents(result.pot - expenseShare);
     const base = payPlaces(
       result.klass,
       result.people,
       result.juniors,
       classPrize,
       settings,
+      sponsorShare > 0 ? noSponsorPrize : undefined,
     );
     return {
       ...result,
       expenseShare,
       juniorTopUp,
+      sizeTopUp,
       sponsorShare,
       classPrize,
       basePaidOut: base.paidOut,
@@ -555,6 +629,9 @@ export function payoutTournament(
       result.juniors,
       prizePool,
       settings,
+      result.sponsorShare > 0
+        ? roundCents(result.pot - result.expenseShare)
+        : undefined,
     );
     return {
       ...result,

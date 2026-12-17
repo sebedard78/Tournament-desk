@@ -67,6 +67,7 @@ function PayoutCard({
     pot,
     expenseShare,
     juniorTopUp,
+    sizeTopUp,
     sponsorShare,
     classPrize,
     poolIn,
@@ -79,7 +80,7 @@ function PayoutCard({
   const doubles = isDoubles(klass);
   const restSponsorShare = Math.max(
     0,
-    Math.round((sponsorShare - juniorTopUp) * 100) / 100,
+    Math.round((sponsorShare - juniorTopUp - sizeTopUp) * 100) / 100,
   );
   const noun = doubles
     ? entries === 1
@@ -165,6 +166,14 @@ function PayoutCard({
                   <dd className="tabular-nums">+{money(juniorTopUp)}</dd>
                 </div>
               )}
+              {sizeTopUp > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    Size top-up (sponsor)
+                  </dt>
+                  <dd className="tabular-nums">+{money(sizeTopUp)}</dd>
+                </div>
+              )}
               {restSponsorShare > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted-foreground">Sponsor share</dt>
@@ -232,7 +241,9 @@ function PayoutCard({
 
           <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
             {entries >= PLACES_FROM_ENTRIES
-              ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places; 3rd gets the entry fee back.`
+              ? sponsorShare > 0
+                ? `${PLACES_FROM_ENTRIES} or more entries pay 3 places; with sponsor money 3rd place gets its entry-fee-back share of the whole prize pool.`
+                : `${PLACES_FROM_ENTRIES} or more entries pay 3 places; 3rd gets the entry fee back.`
               : entries === 1
                 ? "One entry pays 1 place."
                 : `Under ${PLACES_FROM_ENTRIES} entries pay 2 places.`}
@@ -335,10 +346,13 @@ export function PayoutsPanel({
             a class with fewer pays 2 places. Expenses for the whole tournament
             come out of the entry money first, and sponsor money is added; both
             are divided across the classes by their entry money.             Payouts are
-            rounded to the nearest $5 or $10; 3rd place gets the entry fee
-            back. Sponsor money first brings each junior up to the adult fee,
-            so a class with a junior plays for what a class of the same size
-            gets. The overage from every class is one pool: it goes to the
+            rounded to the nearest $5 or $10; with no sponsor money 3rd place
+            gets the entry fee back. Sponsor money first brings each junior up
+            to the adult fee, then brings classes of the same size even with
+            each other, and what is left is shared equally per player. When a
+            class gets sponsor money, 3rd place gets the same share of its
+            prize pool that the entry fee back is of the prize with no sponsor
+            money. The overage from every class is one pool: it goes to the
             classes that have a junior in it, to bring their juniors up to the
             adult fee, then the rest goes to the club. Sponsor money never goes
             to the club.
@@ -445,10 +459,9 @@ export function PayoutsPanel({
             />
             <p className="text-[11px] leading-4 text-muted-foreground">
               Given to the whole tournament. First it brings each junior up to
-              the adult fee, so a class with a junior plays for what a class of
-              the same size gets. What is left is added to the prize pool and
-              divided across the classes by their entry money. Sponsor money
-              never goes to the club.
+              the adult fee, then it makes classes of the same size even with
+              each other. What is left is shared equally per player. Sponsor
+              money never goes to the club.
             </p>
           </div>
 
@@ -603,8 +616,9 @@ export function PayoutsPanel({
             Sponsor money is added to the whole tournament. Expenses come out
             of the entry money before the prize pool is divided across the
             classes. Sponsor money first brings each junior up to the adult
-            fee, then the rest is divided by the entry money each class makes.
-            Sponsor money never goes to the club.
+            fee, then makes classes of the same size even with each other, and
+            what is left is shared equally per player. Sponsor money never goes
+            to the club.
           </p>
 
           <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
