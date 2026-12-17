@@ -1329,8 +1329,17 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
             if (result.expenseShare > 0) {
               lines.push(["Expenses share", `−${money(result.expenseShare)}`]);
             }
-            if (result.sponsorShare > 0) {
-              lines.push(["Sponsor share", `+${money(result.sponsorShare)}`]);
+            if (result.juniorTopUp > 0) {
+              lines.push([
+                "Junior top-up (sponsor)",
+                `+${money(result.juniorTopUp)}`,
+              ]);
+            }
+            const restSponsorShare =
+              Math.round((result.sponsorShare - result.juniorTopUp) * 100) /
+              100;
+            if (restSponsorShare > 0) {
+              lines.push(["Sponsor share", `+${money(restSponsorShare)}`]);
             }
             if (result.expenseShare > 0 || result.sponsorShare > 0) {
               lines.push(["Class prize money", money(result.classPrize)]);
@@ -1390,8 +1399,9 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
         <p className="mt-1 text-[12px]">
           {money(totals.pot)} entry money − {money(totals.expensesTaken)}{" "}
           expenses + {money(totals.sponsor)} sponsor = {money(totals.prizeMoney)}{" "}
-          prize pool. Expenses and sponsor are divided across the classes by
-          their entry money.
+          prize pool. Expenses are divided across the classes by their entry
+          money. Sponsor money first brings each junior up to the adult fee,
+          then the rest is divided by entry money.
         </p>
       </section>
 
@@ -1400,8 +1410,9 @@ function PayoutSheet({ tournament }: { tournament: Tournament }) {
         <PayoutPairs lines={overageLines} />
         <p className="mt-1 text-[12px]">
           Rounding overage goes to the classes with a junior, up to{" "}
-          {money(gap)} for each junior. What is left goes to the club, but
-          sponsor money never goes to the club.
+          {money(gap)} for each junior not already covered by the sponsor
+          top-up. What is left goes to the club, but sponsor money never goes
+          to the club.
         </p>
       </section>
     </div>

@@ -165,6 +165,8 @@ export type ClassPayout = {
   pot: number;
   /** Share of the tournament expenses taken from this class. */
   expenseShare: number;
+  /** Sponsor money that brings this class's juniors up to the adult fee. */
+  juniorTopUp: number;
   /** Share of the tournament sponsor money added to this class. */
   sponsorShare: number;
   /** Money the class plays for after expenses and sponsor, before rounding. */
@@ -395,6 +397,7 @@ export function classPayout(
     userFees: roundCents(collected - pot),
     pot,
     expenseShare: 0,
+    juniorTopUp: 0,
     sponsorShare: 0,
     classPrize: pot,
     basePaidOut: base.paidOut,
@@ -415,12 +418,18 @@ export function classPayout(
  * is added. Both are divided across the classes by the entry money each class
  * makes, so every class plays for its share of the whole prize pool.
  *
+ * Sponsor money first makes a class with a junior even with a class of the
+ * same size that has no junior: each junior gets the difference between the
+ * adult fee and the junior fee. When the sponsor money is short of that, it
+ * is shared equally per junior. What is left of the sponsor money is divided
+ * across the classes by their entry money.
+ *
  * The overage from every class is one pool. It goes to the classes that have
- * a junior in it, up to the junior fee difference (adult fee minus junior fee
- * for each junior in those classes). Shares are equal per junior, and each
- * class pays its rounded places again from its share. What is left after the
- * payouts goes to the club, but only out of entry money: sponsor money that
- * rounding leaves unspent is kept apart and never goes to the club.
+ * a junior in it, up to the junior fee difference still not covered by the
+ * sponsor top-up. Shares are equal per junior, and each class pays its
+ * rounded places again from its share. What is left after the payouts goes to
+ * the club, but only out of entry money: sponsor money that rounding leaves
+ * unspent is kept apart and never goes to the club.
  */
 export function payoutTournament(
   classes: TournamentClass[],
@@ -439,18 +448,32 @@ export function payoutTournament(
   const expensesTaken = roundCents(Math.min(expenses, pot));
   const prizeMoney = roundCents(pot - expensesTaken + sponsor);
 
+  const gap = Math.max(0, settings.entryFee - settings.juniorFee);
   const expenseShares = shareByPot(
     expensesTaken,
     own.map((result) => result.pot),
   );
+
+  // Sponsor money first brings each junior up to the adult fee, so a class
+  // with a junior plays for what a class of the same size without one does.
+  const juniorNeeds = own.map((result) =>
+    result.juniors > 0 && gap > 0 ? roundCents(result.juniors * gap) : 0,
+  );
+  const totalJuniorNeed = roundCents(
+    juniorNeeds.reduce((sum, need) => sum + need, 0),
+  );
+  const juniorTopUpTotal = roundCents(Math.min(sponsor, totalJuniorNeed));
+  const juniorTopUps = shareByPot(juniorTopUpTotal, juniorNeeds);
+  const restSponsor = roundCents(sponsor - juniorTopUpTotal);
   const sponsorShares = shareByPot(
-    sponsor,
+    restSponsor,
     own.map((result) => result.pot),
   );
 
   const baseResults = own.map((result, index): ClassPayout => {
     const expenseShare = expenseShares[index];
-    const sponsorShare = sponsorShares[index];
+    const juniorTopUp = juniorTopUps[index];
+    const sponsorShare = roundCents(juniorTopUp + sponsorShares[index]);
     const classPrize = roundCents(result.pot - expenseShare + sponsorShare);
     const base = payPlaces(
       result.klass,
@@ -462,6 +485,7 @@ export function payoutTournament(
     return {
       ...result,
       expenseShare,
+      juniorTopUp,
       sponsorShare,
       classPrize,
       basePaidOut: base.paidOut,
@@ -476,7 +500,6 @@ export function payoutTournament(
   const poolCents = Math.round(
     baseResults.reduce((sum, result) => sum + result.poolIn, 0) * 100,
   );
-  const gap = Math.max(0, settings.entryFee - settings.juniorFee);
   const juniorResults = baseResults.filter(
     (result) => result.juniors > 0 && gap > 0,
   );
@@ -484,7 +507,12 @@ export function payoutTournament(
     (sum, result) => sum + result.juniors,
     0,
   );
+  const needLeftFor = (result: ClassPayout): number =>
+    roundCents(Math.max(0, result.juniors * gap - result.juniorTopUp));
   const totalNeedCents = Math.round(
+    juniorResults.reduce((sum, result) => sum + needLeftFor(result), 0) * 100,
+  );
+  const fullNeedCents = Math.round(
     juniorResults.reduce((sum, result) => sum + result.juniors * gap, 0) * 100,
   );
 
@@ -493,7 +521,7 @@ export function payoutTournament(
   if (totalJuniors > 0 && poolCents > 0) {
     if (poolCents >= totalNeedCents) {
       for (const result of juniorResults) {
-        shares.set(result.klass.id, roundCents(result.juniors * gap));
+        shares.set(result.klass.id, needLeftFor(result));
       }
     } else {
       // Equal per junior. Work in cents so the shares add up to the pool.
@@ -577,7 +605,7 @@ export function payoutTournament(
     adults: sums.adults,
     juniors: sums.juniors,
     juniorClasses: baseResults.filter((result) => result.juniors > 0).length,
-    juniorDifference: roundCents(totalNeedCents / 100),
+    juniorDifference: roundCents(fullNeedCents / 100),
     toJuniors: roundCents(sums.poolShare),
     extraPaid: Math.max(0, roundCents(paidOut - sums.basePaidOut)),
     toClub: roundCents(unspent - sponsorNotPaid),

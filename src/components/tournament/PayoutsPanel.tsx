@@ -66,6 +66,7 @@ function PayoutCard({
     userFees,
     pot,
     expenseShare,
+    juniorTopUp,
     sponsorShare,
     classPrize,
     poolIn,
@@ -76,6 +77,10 @@ function PayoutCard({
     overage,
   } = result;
   const doubles = isDoubles(klass);
+  const restSponsorShare = Math.max(
+    0,
+    Math.round((sponsorShare - juniorTopUp) * 100) / 100,
+  );
   const noun = doubles
     ? entries === 1
       ? "team"
@@ -152,10 +157,18 @@ function PayoutCard({
                   <dd className="tabular-nums">−{money(expenseShare)}</dd>
                 </div>
               )}
-              {sponsorShare > 0 && (
+              {juniorTopUp > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    Junior top-up (sponsor)
+                  </dt>
+                  <dd className="tabular-nums">+{money(juniorTopUp)}</dd>
+                </div>
+              )}
+              {restSponsorShare > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted-foreground">Sponsor share</dt>
-                  <dd className="tabular-nums">+{money(sponsorShare)}</dd>
+                  <dd className="tabular-nums">+{money(restSponsorShare)}</dd>
                 </div>
               )}
               {(expenseShare > 0 || sponsorShare > 0) && (
@@ -321,9 +334,11 @@ export function PayoutsPanel({
             class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and
             a class with fewer pays 2 places. Expenses for the whole tournament
             come out of the entry money first, and sponsor money is added; both
-            are divided across the classes by their entry money. Payouts are
+            are divided across the classes by their entry money.             Payouts are
             rounded to the nearest $5 or $10; 3rd place gets the entry fee
-            back. The overage from every class is one pool: it goes to the
+            back. Sponsor money first brings each junior up to the adult fee,
+            so a class with a junior plays for what a class of the same size
+            gets. The overage from every class is one pool: it goes to the
             classes that have a junior in it, to bring their juniors up to the
             adult fee, then the rest goes to the club. Sponsor money never goes
             to the club.
@@ -429,7 +444,9 @@ export function PayoutsPanel({
               }
             />
             <p className="text-[11px] leading-4 text-muted-foreground">
-              Given to the whole tournament. Added to the prize pool and
+              Given to the whole tournament. First it brings each junior up to
+              the adult fee, so a class with a junior plays for what a class of
+              the same size gets. What is left is added to the prize pool and
               divided across the classes by their entry money. Sponsor money
               never goes to the club.
             </p>
@@ -585,7 +602,8 @@ export function PayoutsPanel({
           <p className="mt-1 text-[13px] text-muted-foreground">
             Sponsor money is added to the whole tournament. Expenses come out
             of the entry money before the prize pool is divided across the
-            classes. Both are divided by the entry money each class makes.
+            classes. Sponsor money first brings each junior up to the adult
+            fee, then the rest is divided by the entry money each class makes.
             Sponsor money never goes to the club.
           </p>
 
