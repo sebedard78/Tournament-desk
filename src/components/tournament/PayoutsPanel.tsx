@@ -340,24 +340,6 @@ export function PayoutsPanel({
           <h2 className="text-base font-medium tracking-tight">
             Payout calculator
           </h2>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            Set the entry fees first. Each class pays out its own entry fees: a
-            class with {PLACES_FROM_ENTRIES} or more entries pays 3 places, and
-            a class with fewer pays 2 places. Expenses for the whole tournament
-            come out of the entry money first, and sponsor money is added; both
-            are divided across the classes by their entry money.             Payouts are
-            rounded to the nearest $5 or $10; with no sponsor money 3rd place
-            gets the entry fee back. Sponsor money first brings each junior up
-            to the adult fee, then brings classes of the same size even with
-            each other, and what is left is shared equally per player. When a
-            class gets sponsor money, 3rd place gets the same share of its
-            prize pool that the entry fee back is of the prize with no sponsor
-            money, up to the share left after 1st and 2nd. The overage from
-            every class is one pool: it goes to the
-            classes that have a junior in it, to bring their juniors up to the
-            adult fee, then the rest goes to the club. Sponsor money never goes
-            to the club.
-          </p>
         </div>
         <Button size="sm" variant="outline" onClick={onPrint}>
           <Printer className="size-3.5" />
