@@ -4,7 +4,6 @@ import { ArrowLeft, CheckCircle2, Plus, Printer, Trash2 } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { ClassSettings } from "@/components/tournament/ClassSettings";
-import { DeskMark } from "@/components/tournament/DeskMark";
 import { DrawPanel } from "@/components/tournament/DrawPanel";
 import { EntriesPanel } from "@/components/tournament/EntriesPanel";
 import { EntryPool } from "@/components/tournament/EntryPool";
@@ -191,7 +190,11 @@ export default function Tournament() {
             to="/tournaments"
             className="flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:text-foreground"
           >
-            <DeskMark className="size-8" />
+            <img
+              src="/logo.webp"
+              alt="Tournament Desk"
+              className="h-9 w-auto"
+            />
             <ArrowLeft className="size-3.5" />
             Desk
           </Link>

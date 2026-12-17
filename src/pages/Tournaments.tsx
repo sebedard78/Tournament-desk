@@ -35,7 +35,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DeskMark } from "@/components/tournament/DeskMark";
 import { FolderBackup } from "@/components/tournament/FolderBackup";
 import { PullSetupDialog } from "@/components/tournament/PullSetup";
 import { useDeskTheme } from "@/hooks/use-desk-theme";
@@ -120,12 +119,12 @@ export default function Tournaments() {
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-4 sm:px-8">
           {/* This desk is its own program: it does not borrow the scoreboard's
               name or its navigation. */}
-          <Link
-            to="/tournaments"
-            className="flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.34em]"
-          >
-            <DeskMark className="size-9" />
-            Tournament desk
+          <Link to="/tournaments" className="flex items-center gap-3">
+            <img
+              src="/logo.webp"
+              alt="Tournament Desk"
+              className="h-11 w-auto sm:h-12"
+            />
           </Link>
           <span className="hidden text-[11px] uppercase tracking-[0.18em] text-muted-foreground md:inline">
             NHPA tournament book
