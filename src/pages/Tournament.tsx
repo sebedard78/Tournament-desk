@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Plus, Printer, Trash2 } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { ClassSettings } from "@/components/tournament/ClassSettings";
 import { DrawPanel } from "@/components/tournament/DrawPanel";
 import { EntriesPanel } from "@/components/tournament/EntriesPanel";
 import { EntryPool } from "@/components/tournament/EntryPool";
 import { EshoeClasses } from "@/components/tournament/EshoeClasses";
+import { LeaderboardBoard } from "@/components/tournament/LeaderboardBoard";
 import { ResultsPanel } from "@/components/tournament/ResultsPanel";
 import { PayoutsPanel } from "@/components/tournament/PayoutsPanel";
 import { PrintSheets, type PrintJob } from "@/components/tournament/PrintSheets";
@@ -39,9 +40,12 @@ const TABS = [
   { id: "draw", label: "Draw" },
   { id: "scores", label: "Scores" },
   { id: "standings", label: "Standings" },
+  { id: "leaderboard", label: "Leaderboard" },
   { id: "send", label: "Send" },
   { id: "payouts", label: "Payouts" },
 ];
+
+const TAB_IDS = new Set(TABS.map((entry) => entry.id));
 
 const PAGE_STYLE_ID = "desk-print-page";
 
@@ -69,7 +73,18 @@ export default function Tournament() {
   const { id } = useParams<{ id: string }>();
   useDeskTheme();
   const { tournament, missing, change } = useTournamentDraft(id);
-  const [tab, setTab] = useState("entries");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTabState] = useState(() => {
+    const wanted = searchParams.get("tab") ?? "";
+    return TAB_IDS.has(wanted) ? wanted : "entries";
+  });
+  const setTab = (next: string) => {
+    setTabState(next);
+    const params = new URLSearchParams(searchParams);
+    if (next === "entries") params.delete("tab");
+    else params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
   const [activeClassId, setActiveClassId] = useState("");
   const [newClassName, setNewClassName] = useState("");
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
@@ -408,7 +423,33 @@ export default function Tournament() {
             />
           </TabsContent>
 
-          {activeClass && tab !== "setup" && tab !== "payouts" ? (
+          <TabsContent value="leaderboard" className="mt-6">
+            {tournament.eshoeEventId.trim() ? (
+              <LeaderboardBoard tournament={tournament} />
+            ) : (
+              <div className="border border-dashed border-border/70 px-6 py-14 text-center">
+                <p className="text-sm text-muted-foreground">
+                  This tournament has no eShoe event number yet.
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Add it on the Send tab, then come back to the leaderboard.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => setTab("send")}
+                >
+                  Open Send
+                </Button>
+              </div>
+            )}
+          </TabsContent>
+
+          {activeClass &&
+          tab !== "setup" &&
+          tab !== "payouts" &&
+          tab !== "leaderboard" ? (
             <>
               <div className="mt-6 flex flex-wrap items-center gap-2">
                 {tournament.classes.map((klass) => (

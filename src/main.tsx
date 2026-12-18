@@ -15,6 +15,7 @@ import "./index.css";
 // Lazy load route components for better code splitting
 const Tournaments = lazy(() => import("./pages/Tournaments.tsx"));
 const Tournament = lazy(() => import("./pages/Tournament.tsx"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard.tsx"));
 
 // Simple loading fallback for route transitions.
 //
@@ -145,6 +146,10 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/" element={<Navigate to="/tournaments" replace />} />
             <Route path="/tournaments" element={<Tournaments />} />
             <Route path="/tournament/:id" element={<Tournament />} />
+            <Route
+              path="/tournament/:id/leaderboard"
+              element={<Leaderboard />}
+            />
             <Route path="*" element={<Navigate to="/tournaments" replace />} />
           </Routes>
         </Suspense>

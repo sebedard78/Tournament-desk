@@ -273,3 +273,271 @@ html[data-desk] table {
 .bg-live {
   background-color: var(--live);
 }
+
+/* ---- eShoe leaderboard ---- */
+
+/* One to three classes across, as many as fit without squeezing names. A
+   board taller than its window scrolls on its own like a marquee, so a TV
+   needs no one to scroll it. */
+.lb {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  color: var(--foreground);
+  overflow: hidden;
+}
+
+.lb-embed {
+  height: calc(100dvh - 19rem);
+  min-height: 22rem;
+}
+
+.lb-standalone-page {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.lb-standalone {
+  height: 100%;
+  padding: 0.75rem 1rem;
+  box-sizing: border-box;
+}
+
+.lb-head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 0.8rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.lb-titles h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.lb-titles p {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted-foreground);
+}
+
+.lb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lb-meta {
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+}
+
+.lb-live {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.lb-signin {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 0.3rem 0.65rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.lb-button:hover:not(:disabled) {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+
+.lb-button:disabled {
+  opacity: 0.5;
+}
+
+.lb-popup,
+.lb-error {
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+
+.lb-error {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+
+.lb-popup a {
+  text-decoration: underline;
+}
+
+.lb-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lb-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* The second copy of the classes makes the loop seamless. */
+.lb-track.is-scrolling {
+  animation: lb-marquee var(--lb-duration, 30s) linear infinite;
+  will-change: transform;
+}
+
+@keyframes lb-marquee {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(calc(-1 * var(--lb-shift, 0px)));
+  }
+}
+
+/* On a computer the pointer pauses the scroll so a class can be read. */
+@media (hover: hover) {
+  .lb-viewport:hover .lb-track.is-scrolling {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-viewport {
+    overflow-y: auto;
+  }
+
+  .lb-track.is-scrolling {
+    animation: none;
+  }
+
+  .lb-copy {
+    display: none;
+  }
+}
+
+.lb-page {
+  display: grid;
+  grid-template-columns: repeat(var(--lb-cols, 1), minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 0.5rem 0.8rem;
+}
+
+.lb-block {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.lb-block h3 {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--secondary);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 0.34rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.lb-table th {
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.lb-table .num {
+  text-align: right;
+}
+
+/* A long name wraps instead of being cut to a few letters. */
+.lb-table td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.lb-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 2rem 0.5rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+}
+
+/* Hidden copies of the tables, measured to choose the column count. */
+.lb-measure {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+}
+
+.lb-measure table {
+  width: max-content;
+}
+
+.lb-measure .lb-table th,
+.lb-measure .lb-table td,
+.lb-measure .lb-table td:nth-child(2) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@media (orientation: landscape) and (max-height: 700px) {
+  .lb-page {
+    gap: 0.3rem 0.45rem;
+  }
+
+  .lb-table {
+    font-size: 1.05rem;
+  }
+
+  .lb-table th,
+  .lb-table td {
+    padding: 0.26rem 0.45rem;
+  }
+}
